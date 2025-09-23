@@ -1,0 +1,248 @@
+{
+  "url": "https://blog.naver.com/appletrees1004?Redirect=Write&categoryNo=2",
+  "static_analysis": {
+    "url": "https://blog.naver.com/appletrees1004?Redirect=Write&categoryNo=2",
+    "title": "No title",
+    "status_code": 200,
+    "content_length": 574,
+    "elements": {
+      "headings": {
+        "h1": [],
+        "h2": [],
+        "h3": [],
+        "h4": [],
+        "h5": [],
+        "h6": []
+      },
+      "forms": [],
+      "tables": [],
+      "links": [],
+      "images": [],
+      "scripts": [
+        {
+          "src": null,
+          "type": null
+        }
+      ]
+    }
+  },
+  "dynamic_analysis": {
+    "url": "https://blog.naver.com/appletrees1004?Redirect=Write&categoryNo=2",
+    "title": "네이버 : 로그인",
+    "current_url": "https://nid.naver.com/nidlogin.login?mode=form&url=https%3A%2F%2Fblog.naver.com%2Fappletrees1004%3FRedirect=Write%26categoryNo=2",
+    "page_source_length": 18432,
+    "iframe_analysis": {
+      "iframes_found": [
+        {
+          "index": 0,
+          "src": "https://ssl.pstatic.net/tveta/libs/glad/prod/3.4.2/res/r.html",
+          "name": "",
+          "id": "gladbanner_tgtLREC"
+        }
+      ],
+      "switched_to_iframe": null,
+      "error": "적절한 iframe을 찾지 못했습니다."
+    },
+    "elements": {
+      "headings": {
+        "h1": [
+          {
+            "text": "NAVER",
+            "id": "",
+            "class": "blind"
+          }
+        ],
+        "h2": [],
+        "h3": [],
+        "h4": [],
+        "h5": [],
+        "h6": []
+      },
+      "forms": [
+        {
+          "action": "https://nid.naver.com/nidlogin.login",
+          "method": "post",
+          "id": "frmNIDLogin"
+        }
+      ],
+      "tables": [],
+      "links": [
+        {
+          "href": "https://www.naver.com/",
+          "text": ""
+        },
+        {
+          "href": "https://www.naver.com/",
+          "text": "NAVER"
+        },
+        {
+          "href": "https://nid.naver.com/nidlogin.login?mode=form&url=https%3A%2F%2Fblog.naver.com%2Fappletrees1004%3FRedirect=Write%26categoryNo=2#none",
+          "text": "ID/전화번호"
+        },
+        {
+          "href": "https://nid.naver.com/nidlogin.login?mode=form&url=https%3A%2F%2Fblog.naver.com%2Fappletrees1004%3FRedirect=Write%26categoryNo=2#none",
+          "text": "일회용 번호"
+        },
+        {
+          "href": "https://nid.naver.com/nidlogin.login?mode=form&url=https%3A%2F%2Fblog.naver.com%2Fappletrees1004%3FRedirect=Write%26categoryNo=2#none",
+          "text": "QR코드"
+        },
+        {
+          "href": "https://nid.naver.com/login/ext/help_ip3.html",
+          "text": "IP보안"
+        },
+        {
+          "href": "https://nca.naver.com/chat/account/view",
+          "text": ""
+        },
+        {
+          "href": "https://nca.naver.com/chat/account/view",
+          "text": ""
+        },
+        {
+          "href": "https://nca.naver.com/chat/account/view",
+          "text": ""
+        },
+        {
+          "href": "https://nca.naver.com/chat/account/view",
+          "text": ""
+        },
+        {
+          "href": "https://nid.naver.com/user2/api/route?m=routePwInquiry&lang=ko_KR",
+          "text": "비밀번호 찾기"
+        },
+        {
+          "href": "https://nid.naver.com/user2/api/route?m=routeIdInquiry&lang=ko_KR",
+          "text": "아이디 찾기"
+        },
+        {
+          "href": "https://nid.naver.com/user2/V2Join?m=agree&lang=ko_KR&realname=N",
+          "text": "회원가입"
+        },
+        {
+          "href": "http://www.naver.com/rules/service.html",
+          "text": "이용약관"
+        },
+        {
+          "href": "http://www.naver.com/rules/privacy.html",
+          "text": "개인정보처리방침"
+        },
+        {
+          "href": "http://www.naver.com/rules/disclaimer.html",
+          "text": "책임의 한계와 법적고지"
+        },
+        {
+          "href": "https://help.naver.com/alias/membership/p.membership/main.naver",
+          "text": "회원정보 고객센터"
+        },
+        {
+          "href": "https://www.navercorp.com/",
+          "text": "네이버"
+        }
+      ],
+      "images": [],
+      "buttons": [
+        {
+          "text": "",
+          "id": "id_clear",
+          "class": "btn_delete"
+        },
+        {
+          "text": "",
+          "id": "pw_hide",
+          "class": "btn_view hide"
+        },
+        {
+          "text": "",
+          "id": "pw_clear",
+          "class": "btn_delete"
+        },
+        {
+          "text": "로그인\n로그인 버튼",
+          "id": "log.login",
+          "class": "btn_login off next_step nlog-click"
+        },
+        {
+          "text": "패스키 로그인\n패스키로그인 버튼",
+          "id": "log.passkeylogin",
+          "class": "btn_login white nlog-click"
+        }
+      ],
+      "inputs": [
+        {
+          "type": "hidden",
+          "id": "localechange",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "dynamicKey",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "eccpw",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "sessionKey",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "enctp",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "next_step",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "show_pk",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "wtoken",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "fbOff",
+          "class": ""
+        },
+        {
+          "type": "hidden",
+          "id": "svctype",
+          "class": ""
+        }
+      ],
+      "naver_editor": {
+        "se-components-wrap": {
+          "count": 0,
+          "sample_ids": []
+        },
+        "se-component": {
+          "count": 0,
+          "sample_ids": []
+        },
+        "se-table-content": {
+          "count": 0,
+          "sample_ids": []
+        },
+        "se-module-text": {
+          "count": 0,
+          "sample_ids": []
+        },
+        "se-text-paragraph": {
+          "count": 0,
+          "sample_ids": []
+        }
+      }
+    }
+  },
+  "analysis_time": "2025-09-23 09:15:07"
+}

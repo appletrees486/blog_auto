@@ -33,14 +33,111 @@ class DocsAnalyzer:
             doc = Document(file_path)
             text_content = []
             
-            for paragraph in doc.paragraphs:
-                if paragraph.text.strip():
+            # 첫 번째 단락(제목)을 제외하고 나머지 단락들만 처리
+            for i, paragraph in enumerate(doc.paragraphs):
+                if paragraph.text.strip() and i > 0:  # 첫 번째 단락(제목)은 제외
                     text_content.append(paragraph.text.strip())
             
             return "\n".join(text_content)
         except Exception as e:
             print(f"❌ {file_path} 파일 읽기 실패: {e}")
             return ""
+    
+    def extract_tables_from_docx(self, file_path):
+        """Word 문서에서 표를 추출합니다."""
+        try:
+            doc = Document(file_path)
+            tables = []
+            
+            for table_idx, table in enumerate(doc.tables):
+                table_data = {
+                    'index': table_idx,
+                    'rows': [],
+                    'html': '',
+                    'markdown': ''
+                }
+                
+                # 표 데이터 추출
+                for row in table.rows:
+                    row_data = []
+                    for cell in row.cells:
+                        cell_text = cell.text.strip().replace('\n', ' ').replace('\r', '')
+                        row_data.append(cell_text)
+                    table_data['rows'].append(row_data)
+                
+                # HTML 표 생성
+                table_data['html'] = self.generate_table_html(table_data['rows'])
+                
+                # 마크다운 표 생성
+                table_data['markdown'] = self.generate_table_markdown(table_data['rows'])
+                
+                tables.append(table_data)
+                print(f"표 {table_idx + 1} 추출 완료: {len(table_data['rows'])}행")
+            
+            return tables
+            
+        except Exception as e:
+            print(f"❌ {file_path} 표 추출 실패: {e}")
+            return []
+    
+    def generate_table_html(self, rows):
+        """표 데이터를 HTML 테이블로 변환합니다."""
+        if not rows:
+            return ""
+        
+        html = '<table border="1" style="border-collapse: collapse; width: 100%; margin: 10px 0;">\n'
+        
+        for i, row in enumerate(rows):
+            if i == 0:
+                # 첫 번째 행은 헤더로 처리
+                html += '  <thead>\n    <tr>\n'
+                for cell in row:
+                    html += f'      <th style="padding: 8px; background-color: #f5f5f5; border: 1px solid #ddd;">{cell}</th>\n'
+                html += '    </tr>\n  </thead>\n  <tbody>\n'
+            else:
+                # 나머지 행은 데이터로 처리
+                html += '    <tr>\n'
+                for cell in row:
+                    html += f'      <td style="padding: 8px; border: 1px solid #ddd;">{cell}</td>\n'
+                html += '    </tr>\n'
+        
+        html += '  </tbody>\n</table>'
+        return html
+    
+    def generate_table_markdown(self, rows):
+        """표 데이터를 마크다운 테이블로 변환합니다."""
+        if not rows:
+            return ""
+        
+        markdown_lines = []
+        
+        for i, row in enumerate(rows):
+            # 각 셀을 파이프(|)로 구분
+            markdown_row = '| ' + ' | '.join(row) + ' |'
+            markdown_lines.append(markdown_row)
+            
+            # 첫 번째 행 다음에 구분선 추가
+            if i == 0:
+                separator = '| ' + ' | '.join(['---'] * len(row)) + ' |'
+                markdown_lines.append(separator)
+        
+        return '\n'.join(markdown_lines)
+    
+    def extract_title_from_docx(self, file_path):
+        """DOCX 파일에서 제목을 추출합니다."""
+        try:
+            doc = Document(file_path)
+            
+            # 첫 번째 문단을 제목으로 간주
+            for paragraph in doc.paragraphs:
+                if paragraph.text.strip():
+                    return paragraph.text.strip()
+            
+            return None
+            
+        except Exception as e:
+            print(f"❌ {file_path.name} 제목 추출 실패: {e}")
+            return None
     
     def extract_images_from_docx(self, file_path):
         """Word 문서에서 이미지를 추출합니다."""
@@ -122,6 +219,33 @@ class DocsAnalyzer:
             'full_datetime': datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
     
+    def clean_text(self, text):
+        """텍스트에서 이모지와 특수문자를 제거합니다."""
+        import re
+        
+        # 이모지 제거 (유니코드 이모지 범위)
+        text = re.sub(r'[\U0001F600-\U0001F64F]', '', text)  # 감정 이모지
+        text = re.sub(r'[\U0001F300-\U0001F5FF]', '', text)  # 기타 기호
+        text = re.sub(r'[\U0001F680-\U0001F6FF]', '', text)  # 교통 기호
+        text = re.sub(r'[\U0001F1E0-\U0001F1FF]', '', text)  # 국기
+        text = re.sub(r'[\U00002600-\U000026FF]', '', text)  # 기타 기호
+        text = re.sub(r'[\U00002700-\U000027BF]', '', text)  # Dingbats
+        
+        # 특정 이모지들 직접 제거
+        emojis_to_remove = ['📊', '📈', '🤖', '📋', '📝', '💡', '🔍', '📌', '⭐', '✅', '❌', '⚠️', '🎯', '📊', '📈', '📉', '💰', '💎', '🚀', '📊', '📈', '📉', '💰', '💎', '🚀']
+        for emoji in emojis_to_remove:
+            text = text.replace(emoji, '')
+        
+        # 마크다운 헤더 제거 (##, ### 등)
+        text = re.sub(r'^#{1,6}\s*', '', text, flags=re.MULTILINE)
+        
+        # 불필요한 공백 정리
+        text = re.sub(r'\n\s*\n', '\n\n', text)  # 여러 줄바꿈을 두 개로 정리
+        text = re.sub(r'^\s+', '', text, flags=re.MULTILINE)  # 줄 시작 공백 제거
+        text = re.sub(r'\s+$', '', text, flags=re.MULTILINE)  # 줄 끝 공백 제거
+        
+        return text.strip()
+
     def extract_content_sections(self, text):
         """텍스트에서 섹션을 추출합니다."""
         sections = []
@@ -134,80 +258,197 @@ class DocsAnalyzer:
             if not line:
                 continue
             
-            # 제목 패턴 감지 (숫자로 시작하거나 특별한 키워드)
-            if (re.match(r'^\d+\.', line) or 
-                re.match(r'^[A-Z][A-Z\s]+$', line) or
-                any(keyword in line.upper() for keyword in ['요약', '분석', '결론', '전망', '리뷰', 'REVIEW', 'SUMMARY', 'ANALYSIS'])):
+            # 섹션 제목 패턴 감지 (이모지로 시작하는 경우만)
+            if (line.startswith('📊') or 
+                line.startswith('📈') or
+                line.startswith('🤖')):
                 
-                # 이전 섹션 저장
-                if current_section["title"] and current_section["content"]:
+                # 이전 섹션 저장 (제목이 있으면 내용이 없어도 저장)
+                if current_section["title"]:
                     sections.append(current_section.copy())
                 
-                # 새 섹션 시작
-                current_section = {"title": line, "content": []}
+                # 새 섹션 시작 (이모지 제거)
+                clean_title = self.clean_text(line)
+                current_section = {"title": clean_title, "content": []}
             else:
-                current_section["content"].append(line)
+                # 일반 텍스트도 정리
+                clean_line = self.clean_text(line)
+                if clean_line:  # 빈 줄이 아닌 경우만 추가
+                    current_section["content"].append(clean_line)
         
         # 마지막 섹션 저장
-        if current_section["title"] and current_section["content"]:
+        if current_section["title"]:
             sections.append(current_section)
         
         return sections
     
-    def generate_blog_post(self, file_info, content, sections, images=None):
-        """블로그 포스트를 생성합니다."""
+    def analyze_docx_structure(self, file_path):
+        """DOCX 파일의 실제 구조를 분석하여 텍스트와 표의 순서를 파악합니다."""
+        try:
+            doc = Document(file_path)
+            structure = []
+            
+            # 모든 요소를 순서대로 분석
+            for element in doc.element.body:
+                if element.tag.endswith('p'):  # 문단
+                    para = None
+                    for paragraph in doc.paragraphs:
+                        if paragraph._element == element:
+                            para = paragraph
+                            break
+                    
+                    if para and para.text.strip():
+                        # 텍스트 정리
+                        clean_text = self.clean_text(para.text.strip())
+                        if clean_text:  # 빈 텍스트가 아닌 경우만 추가
+                            structure.append({
+                                'type': 'text',
+                                'content': clean_text,
+                                'is_section_title': (para.text.strip().startswith('📊') or 
+                                                    para.text.strip().startswith('📈') or 
+                                                    para.text.strip().startswith('🤖'))
+                            })
+                
+                elif element.tag.endswith('tbl'):  # 표
+                    table = None
+                    for tbl in doc.tables:
+                        if tbl._element == element:
+                            table = tbl
+                            break
+                    
+                    if table:
+                        # 표 데이터 추출
+                        table_data = []
+                        for row in table.rows:
+                            row_data = []
+                            for cell in row.cells:
+                                cell_text = cell.text.strip().replace('\n', ' ').replace('\r', '')
+                                # 표 셀에서도 이모지와 특수문자 제거
+                                clean_cell_text = self.clean_text(cell_text)
+                                row_data.append(clean_cell_text)
+                            table_data.append(row_data)
+                        
+                        structure.append({
+                            'type': 'table',
+                            'content': table_data,
+                            'rows': len(table_data),
+                            'cols': len(table_data[0]) if table_data else 0
+                        })
+            
+            return structure
+            
+        except Exception as e:
+            print(f"❌ {file_path} 구조 분석 실패: {e}")
+            return []
+    
+    def generate_blog_post_from_structure(self, file_info, structure, images=None, docx_title=None):
+        """구조 분석 결과를 바탕으로 블로그 포스트를 생성합니다."""
         if images is None:
             images = []
             
-        # 기본 제목 생성
-        if file_info['type'] == 'weekly':
-            title = f"주간 분석 리포트 - {file_info['code']} ({file_info['date']})"
+        # DOCX에서 추출한 제목 사용 (있는 경우)
+        if docx_title:
+            title = docx_title
         else:
-            title = f"분석 리포트 - {file_info['code']} ({file_info['date']})"
+            # 기본 제목 생성
+            if file_info['type'] == 'weekly':
+                title = f"주간 분석 리포트 - {file_info['code']} ({file_info['date']})"
+            else:
+                title = f"분석 리포트 - {file_info['code']} ({file_info['date']})"
         
-        # 블로그 내용 생성
-        blog_content = f"""
-📊 **{title}**
-
-📅 **분석 일시**: {file_info['date']} {file_info['time']}
-🏷️ **분석 유형**: {file_info['type'].upper()} 분석
-📈 **종목 코드**: {file_info['code']}
-
-"""
+        # 구조를 순서대로 처리하여 블로그 내용 생성
+        blog_content = ""
+        tables = []
+        table_index = 0
+        title_used_in_content = False  # 제목이 본문에 사용되었는지 추적
         
-        # 이미지가 있으면 추가
-        if images:
-            blog_content += f"🖼️ **첨부 이미지**: {len(images)}개\n\n"
+        for item in structure:
+            if item['type'] == 'text':
+                # 제목과 동일한 텍스트가 본문에 포함되지 않도록 체크
+                if not title_used_in_content and item['content'] == title:
+                    title_used_in_content = True
+                    continue  # 제목과 동일한 텍스트는 본문에서 제외
+                
+                if item['is_section_title']:
+                    # 섹션 제목 (이모지와 특수문자 제거된 상태)
+                    blog_content += f"## {item['content']}\n\n"
+                else:
+                    # 일반 텍스트
+                    blog_content += f"{item['content']}\n\n"
+            
+            elif item['type'] == 'table':
+                # 표 데이터를 HTML로 변환
+                table_html = self.generate_table_html(item['content'])
+                blog_content += f"{table_html}\n\n"
+                
+                # 표 정보를 tables 배열에 추가 (auto_blog.py에서 사용)
+                tables.append({
+                    'index': table_index,
+                    'rows': item['content'],
+                    'html': table_html,
+                    'markdown': self.generate_table_markdown(item['content'])
+                })
+                table_index += 1
         
-        blog_content += "---\n\n"
+        return {
+            'title': title,
+            'content': blog_content.strip(),
+            'file_info': file_info,
+            'sections_count': len([item for item in structure if item['type'] == 'text' and item['is_section_title']]),
+            'images': images,
+            'tables': tables,
+            'original_filename': file_info.get('original_filename', '')
+        }
+    
+    def generate_blog_post(self, file_info, content, sections, images=None, tables=None, docx_title=None):
+        """블로그 포스트를 생성합니다. (기존 방식 - 호환성 유지)"""
+        if images is None:
+            images = []
+        if tables is None:
+            tables = []
+            
+        # DOCX에서 추출한 제목 사용 (있는 경우)
+        if docx_title:
+            title = docx_title
+        else:
+            # 기본 제목 생성
+            if file_info['type'] == 'weekly':
+                title = f"주간 분석 리포트 - {file_info['code']} ({file_info['date']})"
+            else:
+                title = f"분석 리포트 - {file_info['code']} ({file_info['date']})"
         
-        # 섹션별로 내용 구성
-        for i, section in enumerate(sections, 1):
-            if section["title"] and section["content"]:
-                blog_content += f"""
-## {i}. {section["title"]}
-
-"""
-                # 내용을 문단으로 나누기
-                content_text = "\n\n".join(section["content"])
-                blog_content += f"{content_text}\n\n"
+        # DOCX 내용을 순서에 맞게 구성
+        blog_content = ""
+        title_used_in_content = False  # 제목이 본문에 사용되었는지 추적
         
-        # 마지막에 요약 추가
-        blog_content += f"""
----
-
-📝 **분석 요약**
-- 분석 일시: {file_info['full_datetime']}
-- 분석 유형: {file_info['type'].upper()}
-- 종목 코드: {file_info['code']}
-- 총 섹션 수: {len(sections)}개
-- 첨부 이미지: {len(images)}개
-
-이 분석은 {file_info['date']}에 수행된 {file_info['type']} 분석 리포트입니다.
-투자 결정 시 참고 자료로 활용하시기 바랍니다.
-
-⚠️ **투자 주의사항**: 이 분석은 참고용이며, 투자 결정은 개인의 판단에 따라 이루어져야 합니다.
-"""
+        # 섹션별로 내용 구성 (DOCX 순서 유지)
+        for i, section in enumerate(sections):
+            if section["title"]:
+                # 제목과 동일한 텍스트가 본문에 포함되지 않도록 체크
+                if not title_used_in_content and section["title"] == title:
+                    title_used_in_content = True
+                    continue  # 제목과 동일한 텍스트는 본문에서 제외
+                
+                # 섹션 제목 추가 (이모지와 특수문자 제거된 상태)
+                blog_content += f"## {section['title']}\n\n"
+                
+                # 해당 섹션에 표가 있는지 확인하고 표를 먼저 추가
+                table_added = False
+                for table in tables:
+                    if table['index'] == i:
+                        blog_content += f"{table['html']}\n\n"
+                        table_added = True
+                        break
+                
+                # 섹션 내용 추가 (있는 경우)
+                if section["content"]:
+                    content_text = "\n\n".join(section["content"])
+                    blog_content += f"{content_text}\n\n"
+                
+                # 표가 섹션에 없었다면 섹션 내용 뒤에 추가
+                if not table_added and tables and i < len(tables):
+                    table = tables[i]
+                    blog_content += f"{table['html']}\n\n"
         
         return {
             'title': title,
@@ -215,6 +456,7 @@ class DocsAnalyzer:
             'file_info': file_info,
             'sections_count': len(sections),
             'images': images,
+            'tables': tables,
             'original_filename': file_info.get('original_filename', '')
         }
     
@@ -233,25 +475,28 @@ class DocsAnalyzer:
             file_info = self.analyze_filename(file_path.name)
             file_info['original_filename'] = file_path.name
             
-            # 문서 내용 추출
-            text_content = self.extract_text_from_docx(file_path)
-            if not text_content:
-                continue
+            # DOCX에서 제목 추출
+            docx_title = self.extract_title_from_docx(file_path)
             
-            # 섹션 추출
-            sections = self.extract_content_sections(text_content)
+            # 새로운 구조 분석 방식 사용
+            structure = self.analyze_docx_structure(file_path)
+            if not structure:
+                print(f"❌ {file_path.name} 구조 분석 실패")
+                continue
             
             # 이미지 추출
             images = self.extract_images_from_docx(file_path)
             
-            # 블로그 포스트 생성
-            blog_post = self.generate_blog_post(file_info, text_content, sections, images)
+            # 구조 분석 결과를 바탕으로 블로그 포스트 생성
+            blog_post = self.generate_blog_post_from_structure(file_info, structure, images, docx_title)
             
             self.analyzed_posts.append(blog_post)
             
             print(f"✅ {file_path.name} 분석 완료")
             print(f"   - 제목: {blog_post['title']}")
             print(f"   - 섹션 수: {blog_post['sections_count']}개")
+            print(f"   - 표 수: {len(blog_post['tables'])}개")
+            print(f"   - 구조 요소 수: {len(structure)}개")
         
         print(f"\n🎉 총 {len(self.analyzed_posts)}개의 블로그 포스트가 생성되었습니다.")
         return self.analyzed_posts

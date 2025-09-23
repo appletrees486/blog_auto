@@ -24,23 +24,58 @@
 
 ### 필수 패키지
 ```
-selenium
-pyperclip
+selenium>=4.15.2
+pyperclip>=1.8.2
+webdriver-manager>=4.0.1
+python-docx>=1.2.0
+Pillow>=9.0.0
 ```
 
 ### 설치 방법
+
+#### 방법 1: 자동 설치 (권장)
+```bash
+# Windows
+run_blog_auto.bat
+
+# 또는 Python 스크립트
+python install_dependencies.py
+```
+
+#### 방법 2: 수동 설치
 ```bash
 pip install -r requirements.txt
 ```
 
+#### 방법 3: 프로그램 내 자동 설치
+```bash
+python auto_blog.py
+# 프로그램이 자동으로 누락된 의존성을 설치합니다
+```
+
 ## 🎯 사용법
 
-### 1. 기본 실행
+### 1. 기본 실행 (권장)
 ```bash
+# Windows - 배치 파일 사용
+run_blog_auto.bat
+
+# 또는 직접 실행
 python auto_blog.py
 ```
 
-### 2. 설정 변경
+### 2. 의존성 문제 해결
+프로그램 실행 시 의존성 오류가 발생하면:
+
+```bash
+# 자동 설치
+python install_dependencies.py
+
+# 또는 수동 설치
+pip install -r requirements.txt
+```
+
+### 3. 설정 변경
 `auto_blog.py` 파일에서 다음 정보를 수정하세요:
 
 ```python
@@ -50,7 +85,7 @@ self.password = "your_password"
 self.blog_id = "your_blog_id"
 ```
 
-### 3. 일반 모드 설정
+### 4. 일반 모드 설정
 ```python
 # 일반 모드 (브라우저 창과 함께 실행) - 권장
 bot = NaverBlogBot(headless=False)
@@ -134,7 +169,15 @@ wait_time = random.uniform(2, 5)  # 2-5초 랜덤 대기
 
 ## 🔄 업데이트 내역
 
-### v2.0 (현재 버전)
+### v2.1 (현재 버전)
+- ✅ PIL/Pillow 의존성 오류 수정
+- ✅ 자동 의존성 설치 기능 추가
+- ✅ 의존성 체크 및 자동 설치 스크립트 추가
+- ✅ Windows 배치 파일 추가 (run_blog_auto.bat)
+- ✅ 선택적 import 처리로 안정성 향상
+- ✅ 설치 가이드 및 문제 해결 가이드 개선
+
+### v2.0
 - ✅ 일반 모드 기본 설정 (캡챠 처리 가능)
 - ✅ 대량 포스트 작성 기능 추가
 - ✅ Docs 문서 분석 및 자동 블로그 작성 기능 추가
@@ -142,7 +185,7 @@ wait_time = random.uniform(2, 5)  # 2-5초 랜덤 대기
 - ✅ 재시도 메커니즘 추가
 - ✅ 성능 최적화 적용
 
-### v1.0 (이전 버전)
+### v1.0
 - ✅ 기본 로그인 기능
 - ✅ 단일 포스트 작성
 
@@ -155,6 +198,14 @@ wait_time = random.uniform(2, 5)  # 2-5초 랜덤 대기
 5. **브라우저**: Chrome 브라우저가 설치되어 있어야 합니다
 
 ## 🆘 문제 해결
+
+### 의존성 오류
+```bash
+# ModuleNotFoundError: No module named 'PIL' 등
+python install_dependencies.py
+# 또는
+pip install -r requirements.txt
+```
 
 ### 로그인 실패
 - 계정 정보 확인
@@ -170,6 +221,12 @@ wait_time = random.uniform(2, 5)  # 2-5초 랜덤 대기
 - 이미지 로딩 비활성화 확인
 - 대기 시간 조정
 - 시스템 리소스 확인
+
+### 자주 발생하는 오류
+1. **PIL/Pillow 오류**: `pip install Pillow`
+2. **Selenium 오류**: `pip install selenium`
+3. **pyperclip 오류**: `pip install pyperclip`
+4. **ChromeDriver 오류**: Chrome 브라우저 최신 버전 설치
 
 ## 📞 지원
 
