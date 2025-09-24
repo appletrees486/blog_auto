@@ -169,19 +169,57 @@ class NaverBlogBot:
         self.debug_mode = debug_mode
         self.debugger = None
         
+        # 사용자 정보 (실제 정보로 업데이트)
+        self.username = "kjwon0103"
+        self.password = "Qlalfqjsgh1!"
+        self.blog_id = "appletrees1004"
+        
+        # 로그인 상태 초기화
+        self.is_logged_in = False
+        
+        # docs zip 처리기 초기화
+        if DOCS_ZIP_PROCESSOR_AVAILABLE:
+            self.docs_zip_processor = DocsZipProcessor()
+        else:
+            self.docs_zip_processor = None
+        
         # 봇 탐지 방지를 위한 옵션들
         self.options.add_argument('--disable-blink-features=AutomationControlled')
         self.options.add_experimental_option("excludeSwitches", ["enable-automation"])
         self.options.add_experimental_option('useAutomationExtension', False)
         self.options.add_argument('--disable-dev-shm-usage')
         self.options.add_argument('--no-sandbox')
+    
+    def create_driver(self):
+        """새로운 드라이버 인스턴스를 생성합니다."""
+        try:
+            # 드라이버 옵션 설정
+            self.setup_driver_options()
+            
+            # Chrome 드라이버 생성
+            driver = webdriver.Chrome(options=self.options)
+            
+            # wait 속성 초기화
+            self.wait = WebDriverWait(driver, 10)
+            
+            # 디버그 모드 설정
+            if self.debug_mode:
+                self.debugger = SeleniumDebugger(driver, debug_mode=True)
+            
+            return driver
+        except Exception as e:
+            print(f"❌ 드라이버 생성 실패: {e}")
+            return None
+    
+    def setup_driver_options(self):
+        """드라이버 옵션을 설정합니다."""
         self.options.add_argument('--disable-gpu')
         self.options.add_argument('--window-size=1200,800')
         
-        # 개발자도구 디버깅을 위한 옵션들
+        # 개발자도구 디버깅을 위한 옵션들 (주석 처리)
         if self.debug_mode:
-            # 원격 디버깅 포트 활성화
-            self.options.add_argument('--remote-debugging-port=9222')
+            # 원격 디버깅 포트 활성화 (주석 처리)
+            # self.options.add_argument('--remote-debugging-port=9222')
             # 개발자도구 자동 열기 (비활성화 - 창 닫힘 방지)
             # self.options.add_argument('--auto-open-devtools-for-tabs')
             # 디버깅 정보 출력
@@ -190,10 +228,10 @@ class NaverBlogBot:
             # 창 닫힘 방지
             self.options.add_argument('--disable-web-security')
             self.options.add_argument('--disable-features=VizDisplayCompositor')
-            print("🔧 개발자도구 디버깅 모드 활성화")
-            print("   - 원격 디버깅 포트: 9222")
-            print("   - 수동으로 F12 키로 개발자도구 열기")
-            print("   - 브라우저에서 chrome://inspect 접속 가능")
+            # print("🔧 개발자도구 디버깅 모드 활성화")
+            # print("   - 원격 디버깅 포트: 9222")
+            # print("   - 수동으로 F12 키로 개발자도구 열기")
+            # print("   - 브라우저에서 chrome://inspect 접속 가능")
         
         # 성능 최적화 옵션
         self.options.add_argument('--disable-web-security')
@@ -210,22 +248,11 @@ class NaverBlogBot:
         self.wait = None
         self.is_logged_in = False
         
-        # 사용자 정보 (실제 정보로 업데이트)
-        self.username = "kjwon0103"
-        self.password = "Qlalfqjsgh1!"
-        self.blog_id = "appletrees1004"
-        
         # docs 분석기 초기화
         if DOCS_ANALYZER_AVAILABLE:
             self.docs_analyzer = DocsAnalyzer()
         else:
             self.docs_analyzer = None
-        
-        # docs zip 처리기 초기화
-        if DOCS_ZIP_PROCESSOR_AVAILABLE:
-            self.docs_zip_processor = DocsZipProcessor()
-        else:
-            self.docs_zip_processor = None
         
     def start_driver(self):
         """드라이버 시작"""
@@ -272,7 +299,7 @@ class NaverBlogBot:
                 self.debugger.debug_step("driver_start", "드라이버 시작 완료")
                 
                 # 개발자도구 열기
-                self.open_devtools()
+                # self.open_devtools()
             
             print("드라이버가 성공적으로 시작되었습니다.")
             return True
@@ -689,6 +716,83 @@ class NaverBlogBot:
         text = re.sub(r'\s+$', '', text, flags=re.MULTILINE)  # 줄 끝 공백 제거
         
         return text.strip()
+    
+    def load_processed_status(self):
+        """처리 상태 파일을 로드합니다."""
+        try:
+            if os.path.exists("processed_zips.json"):
+                with open("processed_zips.json", "r", encoding="utf-8") as f:
+                    return json.load(f)
+            else:
+                return {"processed_files": [], "last_processed": None, "total_processed": 0}
+        except Exception as e:
+            print(f"⚠️ 처리 상태 로드 실패: {e}")
+            return {"processed_files": [], "last_processed": None, "total_processed": 0}
+    
+    def save_processed_status(self, status):
+        """처리 상태 파일을 저장합니다."""
+        try:
+            with open("processed_zips.json", "w", encoding="utf-8") as f:
+                json.dump(status, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"⚠️ 처리 상태 저장 실패: {e}")
+    
+    def mark_zip_as_processed(self, zip_filename):
+        """ZIP 파일을 처리 완료로 표시합니다."""
+        status = self.load_processed_status()
+        if zip_filename not in status["processed_files"]:
+            status["processed_files"].append(zip_filename)
+            status["total_processed"] = len(status["processed_files"])
+            status["last_processed"] = datetime.now().isoformat()
+            self.save_processed_status(status)
+            print(f"✅ 처리 완료 기록: {zip_filename}")
+    
+    def get_unprocessed_zips(self):
+        """처리되지 않은 ZIP 파일들을 반환합니다."""
+        try:
+            # docs_zip_processor를 사용해서 ZIP 파일 찾기
+            if not self.docs_zip_processor:
+                print("❌ docs zip 처리기가 사용할 수 없습니다.")
+                return []
+            
+            # 모든 ZIP 파일 찾기 (docs_zip_processor 사용)
+            all_zip_files = self.docs_zip_processor.find_all_zip_files()
+            
+            if not all_zip_files:
+                print("❌ docs 폴더에 zip 파일이 없습니다.")
+                return []
+            
+            # 처리 상태 로드
+            status = self.load_processed_status()
+            processed_files = set(status["processed_files"])
+            
+            print(f"🔍 디버깅 정보:")
+            print(f"   로드된 상태: {status}")
+            print(f"   처리된 파일 목록: {list(processed_files)}")
+            
+            # 처리되지 않은 파일들만 필터링
+            unprocessed_files = []
+            for file_path in all_zip_files:
+                file_name = os.path.basename(file_path)
+                print(f"   파일 확인: {file_name} -> 처리됨: {file_name in processed_files}")
+                if file_name not in processed_files:
+                    unprocessed_files.append(file_path)
+            
+            print(f"📊 ZIP 파일 현황:")
+            print(f"   전체: {len(all_zip_files)}개")
+            print(f"   처리 완료: {len(processed_files)}개")
+            print(f"   미처리: {len(unprocessed_files)}개")
+            
+            if unprocessed_files:
+                print(f"📋 미처리 파일 목록:")
+                for i, file_path in enumerate(unprocessed_files, 1):
+                    print(f"   {i}. {os.path.basename(file_path)}")
+            
+            return unprocessed_files
+            
+        except Exception as e:
+            print(f"❌ 미처리 ZIP 파일 검색 중 오류: {e}")
+            return []
 
     def enter_blog_title(self, title):
         """블로그 제목 입력"""
@@ -789,7 +893,7 @@ class NaverBlogBot:
             print(f"소제목 포맷팅 중 오류: {e}")
             return False
     
-    def click_save_button(self):
+    def click_save_button(self, analysis_month=None, tags=None):
         """발행 버튼 클릭 및 설정"""
         try:
             print("발행 버튼 클릭 중...")
@@ -829,8 +933,8 @@ class NaverBlogBot:
                     print("JavaScript로 발행 버튼을 클릭했습니다.")
                     time.sleep(2)  # 발행 레이어 로딩 대기
                     
-                    # 발행 옵션 레이어에서 설정 변경
-                    if self.configure_publish_options():
+                    # 발행 옵션 레이어에서 설정 변경 (분석월, 태그 전달)
+                    if self.configure_publish_options(analysis_month, tags):
                         # 최종 발행 버튼 클릭
                         if self.click_final_publish_button():
                             return True
@@ -846,8 +950,8 @@ class NaverBlogBot:
                         print("일반 클릭으로 발행 버튼을 클릭했습니다.")
                         time.sleep(2)  # 발행 레이어 로딩 대기
                         
-                        # 발행 옵션 레이어에서 설정 변경
-                        if self.configure_publish_options():
+                        # 발행 옵션 레이어에서 설정 변경 (분석월, 태그 전달)
+                        if self.configure_publish_options(analysis_month, tags):
                             # 최종 발행 버튼 클릭
                             if self.click_final_publish_button():
                                 return True
@@ -864,7 +968,76 @@ class NaverBlogBot:
             print(f"발행 버튼 클릭 중 오류: {e}")
             return False
     
-    def configure_publish_options(self):
+    def select_category_by_month(self, analysis_month):
+        """분석월에 따라 카테고리를 자동 선택"""
+        try:
+            print(f"카테고리 선택 중: {analysis_month}")
+            
+            # 1. 카테고리 목록 버튼 클릭
+            category_button = self.driver.find_element(By.CSS_SELECTOR, "button[aria-label='카테고리 목록 버튼']")
+            category_button.click()
+            time.sleep(1)
+            
+            # 2. 카테고리 목록 로딩 대기
+            category_list = self.wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "ul.list__RcvVA")))
+            
+            # 3. 해당 월 카테고리 찾기
+            target_category = None
+            category_items = category_list.find_elements(By.CSS_SELECTOR, "li.item__sAGX9")
+            
+            print(f"총 {len(category_items)}개의 카테고리 발견")
+            
+            for item in category_items:
+                try:
+                    text_span = item.find_element(By.CSS_SELECTOR, "span[data-testid^='categoryItemText_']")
+                    category_text = text_span.text.strip()
+                    print(f"  카테고리: '{category_text}'")
+                    
+                    # 정확한 매칭 시도
+                    if category_text == analysis_month:
+                        target_category = item
+                        print(f"  ✅ 정확한 매칭된 카테고리 발견: '{category_text}'")
+                        break
+                    
+                    # 부분 매칭 시도 (분석월이 카테고리 텍스트에 포함되는지)
+                    elif analysis_month in category_text:
+                        target_category = item
+                        print(f"  ✅ 부분 매칭된 카테고리 발견: '{category_text}'")
+                        break
+                    
+                    # 접미사 매칭 시도 (카테고리 텍스트가 분석월로 끝나는지)
+                    elif category_text.endswith(analysis_month):
+                        target_category = item
+                        print(f"  ✅ 접미사 매칭된 카테고리 발견: '{category_text}'")
+                        break
+                        
+                except Exception as e:
+                    print(f"  카테고리 텍스트 추출 실패: {e}")
+                    continue
+            
+            # 4. 카테고리 선택 (폴백: 마지막 카테고리)
+            if not target_category:
+                print(f"⚠️ '{analysis_month}' 카테고리를 찾을 수 없어 마지막 카테고리를 선택합니다.")
+                if category_items:
+                    target_category = category_items[-1]
+                    last_text = target_category.find_element(By.CSS_SELECTOR, "span[data-testid^='categoryItemText_']").text.strip()
+                    print(f"  마지막 카테고리 선택: '{last_text}'")
+                else:
+                    print("❌ 선택할 카테고리가 없습니다.")
+                    return False
+            
+            # 5. 라디오 버튼 클릭
+            radio_button = target_category.find_element(By.CSS_SELECTOR, "input[type='radio']")
+            self.driver.execute_script("arguments[0].click();", radio_button)
+            
+            print(f"✅ 카테고리 선택 완료: {analysis_month}")
+            return True
+            
+        except Exception as e:
+            print(f"❌ 카테고리 선택 실패: {e}")
+            return False
+
+    def configure_publish_options(self, analysis_month=None, tags=None):
         """발행 옵션 레이어에서 설정 변경"""
         try:
             print("발행 옵션 설정 중...")
@@ -990,11 +1163,98 @@ class NaverBlogBot:
             except Exception as e:
                 print(f"외부 공유 허용 설정 변경 실패: {e}")
             
+            # 7. 카테고리 선택 (분석월이 있는 경우)
+            if analysis_month:
+                print(f"카테고리 자동 선택 시도: {analysis_month}")
+                if not self.select_category_by_month(analysis_month):
+                    print("⚠️ 카테고리 선택 실패, 기본 카테고리 유지")
+            else:
+                print("분석월이 없어 카테고리 선택을 건너뜁니다.")
+            
+            # 8. 태그 입력 (태그가 있는 경우)
+            if tags and tags.strip():
+                print(f"태그 입력 시도: {tags}")
+                if not self.add_tags_to_blog(tags):
+                    print("⚠️ 태그 입력 실패, 태그 없이 계속 진행")
+            else:
+                print("입력할 태그가 없어 태그 입력을 건너뜁니다.")
+            
             print("발행 옵션 설정 완료")
             return True
             
         except Exception as e:
             print(f"발행 옵션 설정 중 오류: {e}")
+            return False
+    
+    def add_tags_to_blog(self, tags):
+        """발행 패널에서 태그를 입력합니다."""
+        try:
+            if not tags or not tags.strip():
+                print("⚠️ 입력할 태그가 없습니다.")
+                return True
+            
+            print(f"🏷️ 태그 입력 중: {tags}")
+            
+            # 태그 입력 필드 찾기
+            tag_input = None
+            
+            # 방법 1: ID로 찾기
+            try:
+                tag_input = self.driver.find_element(By.ID, "tag-input")
+            except:
+                pass
+            
+            # 방법 2: 클래스로 찾기
+            if not tag_input:
+                try:
+                    tag_input = self.driver.find_element(By.CSS_SELECTOR, ".tag_input__rvUB5")
+                except:
+                    pass
+            
+            if not tag_input:
+                print("❌ 태그 입력 필드를 찾을 수 없습니다.")
+                return False
+            
+            # 태그 입력 필드가 보이도록 스크롤
+            self.driver.execute_script("arguments[0].scrollIntoView(true);", tag_input)
+            time.sleep(0.5)
+            
+            # 태그 입력 필드 클릭
+            tag_input.click()
+            time.sleep(0.5)
+            
+            # 쉼표로 구분된 태그들을 하나씩 입력
+            tag_list = [tag.strip() for tag in tags.split(',') if tag.strip()]
+            
+            for i, tag in enumerate(tag_list):
+                if not tag:
+                    continue
+                    
+                print(f"   태그 {i+1}/{len(tag_list)} 입력: {tag}")
+                
+                # 태그 입력
+                tag_input.clear()
+                tag_input.send_keys(tag)
+                time.sleep(0.3)
+                
+                # 엔터 키로 태그 추가
+                tag_input.send_keys(Keys.ENTER)
+                time.sleep(0.5)
+                
+                # 태그가 추가되었는지 확인
+                try:
+                    # 추가된 태그 요소 확인
+                    added_tag = self.driver.find_element(By.CSS_SELECTOR, f"span[aria-label='{tag}']")
+                    if added_tag:
+                        print(f"   ✅ 태그 '{tag}' 추가 완료")
+                except:
+                    print(f"   ⚠️ 태그 '{tag}' 추가 확인 실패 (계속 진행)")
+            
+            print(f"✅ 총 {len(tag_list)}개 태그 입력 완료")
+            return True
+            
+        except Exception as e:
+            print(f"❌ 태그 입력 중 오류: {e}")
             return False
     
     def click_final_publish_button(self):
@@ -1052,10 +1312,12 @@ class NaverBlogBot:
             print(f"최종 발행 버튼 클릭 중 오류: {e}")
             return False
     
-    def write_single_post(self, title, content, images=None, tables=None):
+    def write_single_post(self, title, content, images=None, tables=None, analysis_month=None, tags=None):
         """단일 블로그 포스트 작성"""
         try:
             print(f"\n=== 블로그 포스트 작성 시작: {title} ===")
+            if analysis_month:
+                print(f"분석월: {analysis_month}")
             
             # 블로그 글쓰기 페이지로 이동
             if not self.navigate_to_blog_write():
@@ -1081,8 +1343,8 @@ class NaverBlogBot:
                 print(f"\n이미지 {len(images)}개 추가 중...")
                 self.add_images_after_text(content, images, "차트유형: 주봉")
             
-            # 발행 버튼 클릭 및 설정
-            if not self.click_save_button():
+            # 발행 버튼 클릭 및 설정 (분석월, 태그 전달)
+            if not self.click_save_button(analysis_month, tags):
                 return False
             
             # 발행 완료 후 작성 페이지로 돌아가기
@@ -1158,11 +1420,12 @@ class NaverBlogBot:
                         # 첫 번째 표: "분석 개요" 다음에 삽입
                         target_text = "분석 개요"
                     elif i == 1:
-                        # 두 번째 표: "거래대금 기준 상위 50개 종목 순위" 또는 "거래률 기준 상위 50개 종목 순위" 다음에 삽입
-                        target_text = "거래대금 기준 상위 50개 종목 순위"
-                    elif i == 2:
-                        # 세 번째 표: "거래률 기준 상위 50개 종목 순위" 다음에 삽입
-                        target_text = "거래률 기준 상위 50개 종목 순위"
+                        # 두 번째 표: "거래대금 기준" 또는 "거래율 기준" 다음에 삽입 (둘 중 하나)
+                        # 실제 존재하는 텍스트를 동적으로 찾음
+                        target_text = self.find_available_text([
+                            "거래대금 기준 상위 50개 종목 순위",
+                            "거래율 기준 상위 50개 종목 순위"
+                        ])
                     else:
                         # 나머지 표들: 마지막에 추가
                         target_text = None
@@ -1197,6 +1460,63 @@ class NaverBlogBot:
             print(f"구조화된 내용과 표 작성 중 오류: {e}")
             return False
     
+    def find_available_text(self, text_list):
+        """주어진 텍스트 목록 중에서 실제로 존재하는 첫 번째 텍스트를 반환합니다."""
+        try:
+            for text in text_list:
+                print(f"텍스트 존재 확인 중: '{text}'")
+                
+                # 여러 방법으로 텍스트 검색
+                elements = []
+                
+                # 방법 1: P 태그 내부 span에서 이모지 포함 정확한 매치
+                try:
+                    emoji_p_elements = self.driver.find_elements(By.XPATH, f"//p[.//span[text()='📊 {text}']]")
+                    if emoji_p_elements:
+                        elements.extend(emoji_p_elements)
+                        print(f"  ✅ 📊 이모지 정확한 매치 발견: '{text}'")
+                except:
+                    pass
+                
+                try:
+                    emoji_p_elements2 = self.driver.find_elements(By.XPATH, f"//p[.//span[text()='📈 {text}']]")
+                    if emoji_p_elements2:
+                        elements.extend(emoji_p_elements2)
+                        print(f"  ✅ 📈 이모지 정확한 매치 발견: '{text}'")
+                except:
+                    pass
+                
+                # 방법 2: P 태그 내부에서 텍스트 포함 검색
+                try:
+                    contains_p_elements = self.driver.find_elements(By.XPATH, f"//p[contains(., '{text}')]")
+                    if contains_p_elements:
+                        elements.extend(contains_p_elements)
+                        print(f"  ✅ 텍스트 포함 매치 발견: '{text}'")
+                except:
+                    pass
+                
+                # 방법 3: P 태그 내부 span에서 정확한 텍스트 매치
+                try:
+                    exact_p_elements = self.driver.find_elements(By.XPATH, f"//p[.//span[text()='{text}']]")
+                    if exact_p_elements:
+                        elements.extend(exact_p_elements)
+                        print(f"  ✅ 정확한 텍스트 매치 발견: '{text}'")
+                except:
+                    pass
+                
+                if elements:
+                    print(f"✅ 사용 가능한 텍스트 발견: '{text}'")
+                    return text
+                else:
+                    print(f"❌ 텍스트를 찾을 수 없음: '{text}'")
+            
+            print("❌ 모든 텍스트를 찾을 수 없음")
+            return text_list[0]  # 기본값으로 첫 번째 텍스트 반환
+            
+        except Exception as e:
+            print(f"텍스트 검색 중 오류: {e}")
+            return text_list[0]  # 기본값으로 첫 번째 텍스트 반환
+    
     def insert_table_after_text(self, target_text, table, table_index=0):
         """특정 텍스트 다음에 표를 삽입합니다."""
         try:
@@ -1210,16 +1530,39 @@ class NaverBlogBot:
                 # 여러 방법으로 텍스트 검색
                 elements = []
                 
+                print(f"  텍스트 검색 시도: '{target_text}'")
+                
                 # 방법 1: P 태그 내부 span에서 이모지 포함 정확한 매치 (가장 우선)
                 try:
                     emoji_p_elements = self.driver.find_elements(By.XPATH, f"//p[.//span[text()='📊 {target_text}']]")
-                    elements.extend(emoji_p_elements)
+                    if emoji_p_elements:
+                        elements.extend(emoji_p_elements)
+                        print(f"  ✅ 📊 이모지 정확한 매치 발견: '{target_text}'")
                 except:
                     pass
                 
                 try:
                     emoji_p_elements2 = self.driver.find_elements(By.XPATH, f"//p[.//span[text()='📈 {target_text}']]")
-                    elements.extend(emoji_p_elements2)
+                    if emoji_p_elements2:
+                        elements.extend(emoji_p_elements2)
+                        print(f"  ✅ 📈 이모지 정확한 매치 발견: '{target_text}'")
+                except:
+                    pass
+                
+                # 방법 1-1: 이모지 포함 텍스트에서 부분 매치 (거래율/거래대금용)
+                try:
+                    emoji_contains_p_elements = self.driver.find_elements(By.XPATH, f"//p[contains(., '📈 {target_text}')]")
+                    if emoji_contains_p_elements:
+                        elements.extend(emoji_contains_p_elements)
+                        print(f"  ✅ 📈 이모지 부분 매치 발견: '{target_text}'")
+                except:
+                    pass
+                
+                try:
+                    emoji_contains_p_elements2 = self.driver.find_elements(By.XPATH, f"//p[contains(., '📊 {target_text}')]")
+                    if emoji_contains_p_elements2:
+                        elements.extend(emoji_contains_p_elements2)
+                        print(f"  ✅ 📊 이모지 부분 매치 발견: '{target_text}'")
                 except:
                     pass
                 
@@ -1345,7 +1688,7 @@ class NaverBlogBot:
                 print(f"'{target_text}' 다음에 표 삽입 완료")
                 
                 # 소제목으로 변경
-                if target_text in ["분석 개요", "거래대금 기준 상위 50개 종목 순위", "거래률 기준 상위 50개 종목 순위","시장 분석 요약"]:
+                if target_text in ["분석 개요", "거래대금 기준 상위 50개 종목 순위", "거래율 기준 상위 50개 종목 순위","시장 분석 요약"]:
                     self.convert_text_to_subtitle(target_text)
             else:
                 print(f"'{target_text}' 다음에 표 삽입 실패")
@@ -1415,8 +1758,11 @@ class NaverBlogBot:
                 # 표 정보 추출
                 tables = post.get('tables', [])
                 
+                # 태그 정보 추출
+                tags = post.get('tags', '')
+                
                 # 포스트 작성
-                success = self.write_single_post(post['title'], post['content'], images, tables)
+                success = self.write_single_post(post['title'], post['content'], images, tables, None, tags)
                 
                 if success:
                     success_count += 1
@@ -1474,6 +1820,27 @@ class NaverBlogBot:
             print("❌ zip 파일 처리에 실패했습니다.")
             return False
         
+        # ZIP 파일명에서 분석월 추출
+        analysis_month = None
+        try:
+            from zip_analyzer import ZipAnalyzer
+            zip_analyzer = ZipAnalyzer()
+            
+            # ZIP 파일명 추출 (docs_zip_processor에서 처리된 파일명)
+            zip_filename = blog_post.get('zip_filename', '')
+            if zip_filename:
+                print(f"ZIP 파일명 분석 중: {zip_filename}")
+                zip_result = zip_analyzer.parse_zip_filename(zip_filename)
+                if zip_result:
+                    analysis_month = zip_result['analysis_month']
+                    print(f"✅ 분석월 추출 성공: {analysis_month}")
+                else:
+                    print("⚠️ ZIP 파일명 분석 실패")
+            else:
+                print("⚠️ ZIP 파일명을 찾을 수 없습니다.")
+        except Exception as e:
+            print(f"⚠️ 분석월 추출 중 오류: {e}")
+        
         try:
             # 블로그 글쓰기 페이지로 이동
             if not self.navigate_to_blog_write():
@@ -1502,8 +1869,11 @@ class NaverBlogBot:
                 else:
                     print("✅ 첨부파일 추가 완료")
             
-            # 발행 버튼 클릭 및 설정
-            if not self.click_save_button():
+            # 태그 정보 추출
+            tags = blog_post.get('tags', '')
+            
+            # 발행 버튼 클릭 및 설정 (분석월, 태그 전달)
+            if not self.click_save_button(analysis_month, tags):
                 return False
             
             # 발행 완료 후 작성 페이지로 돌아가기
@@ -1511,6 +1881,8 @@ class NaverBlogBot:
                 print("⚠️ 작성 페이지로 돌아가지 못했습니다.")
             
             print(f"=== 블로그 포스트 작성 완료: {blog_post['title']} ===")
+            if analysis_month:
+                print(f"✅ 카테고리 자동 선택 완료: {analysis_month}")
             
             # 임시 파일 정리
             self.docs_zip_processor.cleanup_extracted_files()
@@ -1520,6 +1892,231 @@ class NaverBlogBot:
         except Exception as e:
             print(f"❌ 블로그 작성 중 오류: {e}")
             return False
+    
+    def process_multiple_zips(self):
+        """여러 ZIP 파일을 각각 독립적으로 처리"""
+        if not self.docs_zip_processor:
+            print("❌ docs zip 처리기가 사용할 수 없습니다.")
+            return False
+        
+        print("📦 Docs 폴더의 여러 ZIP 파일 다중 처리를 시작합니다...")
+        
+        # 미처리 ZIP 파일들 가져오기
+        unprocessed_zips = self.get_unprocessed_zips()
+        
+        if not unprocessed_zips:
+            print("✅ 처리할 ZIP 파일이 없습니다.")
+            return True
+        
+        print(f"🚀 총 {len(unprocessed_zips)}개의 미처리 ZIP 파일을 처리합니다.")
+        
+        success_count = 0
+        fail_count = 0
+        
+        for i, zip_path in enumerate(unprocessed_zips, 1):
+            zip_filename = os.path.basename(zip_path)
+            print(f"\n{'='*60}")
+            print(f"📝 [{i}/{len(unprocessed_zips)}] 처리 중: {zip_filename}")
+            print(f"{'='*60}")
+            
+            try:
+                # 새로운 브라우저 세션 시작
+                print("🌐 새로운 브라우저 세션 시작...")
+                
+                # 기존 드라이버가 있으면 완전히 종료
+                if hasattr(self, 'driver') and self.driver:
+                    try:
+                        self.driver.quit()
+                        time.sleep(3)  # 완전 종료 대기
+                    except:
+                        pass
+                
+                # 새로운 드라이버 시작
+                self.driver = self.create_driver()
+                time.sleep(3)  # 드라이버 초기화 대기
+                
+                # 로그인
+                if not self.run_login():
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] 로그인 실패")
+                    fail_count += 1
+                    # 로그인 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # ZIP 파일 처리 (기존 로직 사용)
+                print(f"📦 ZIP 파일 처리 중: {zip_filename}")
+                
+                # docs_zip_processor의 extracted_folder를 현재 ZIP 파일로 설정
+                self.docs_zip_processor.extracted_folder = "docs/extracted"
+                
+                # 단일 ZIP 파일 처리
+                blog_post = self.docs_zip_processor.process_single_zip_file(zip_path)
+                
+                if not blog_post:
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] ZIP 파일 처리 실패")
+                    fail_count += 1
+                    # 처리 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                print(f"✅ ZIP 파일 처리 완료: {blog_post['title']}")
+                
+                # ZIP 파일명에서 분석월 추출
+                analysis_month = None
+                try:
+                    from zip_analyzer import ZipAnalyzer
+                    zip_analyzer = ZipAnalyzer()
+                    zip_result = zip_analyzer.parse_zip_filename(zip_filename)
+                    if zip_result:
+                        analysis_month = zip_result['analysis_month']
+                        print(f"✅ 분석월 추출 성공: {analysis_month}")
+                except Exception as e:
+                    print(f"⚠️ 분석월 추출 중 오류: {e}")
+                
+                # 블로그 글쓰기 페이지로 이동
+                if not self.navigate_to_blog_write():
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] 블로그 글쓰기 페이지 이동 실패")
+                    fail_count += 1
+                    # 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # iframe으로 전환
+                if not self.switch_to_blog_frame():
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] iframe 전환 실패")
+                    fail_count += 1
+                    # 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # 팝업 및 도움말 패널 닫기
+                self.close_popups_and_help()
+                
+                # 제목 입력
+                if not self.enter_blog_title(blog_post['title']):
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] 제목 입력 실패")
+                    fail_count += 1
+                    # 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # 내용과 표를 구조화된 방식으로 처리
+                if not self.write_content_with_structured_tables(blog_post['content'], blog_post['tables']):
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] 내용 입력 실패")
+                    fail_count += 1
+                    # 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # 첨부파일 추가 (total_analysis docx 파일)
+                if blog_post.get('attachment_file'):
+                    print(f"\n📎 첨부파일 추가 중: {os.path.basename(blog_post['attachment_file'])}")
+                    if not self.add_file_to_blog(blog_post['attachment_file']):
+                        print("⚠️ 첨부파일 추가 실패")
+                    else:
+                        print("✅ 첨부파일 추가 완료")
+                
+                # 태그 정보 추출
+                tags = blog_post.get('tags', '')
+                
+                # 발행 버튼 클릭 및 설정 (분석월, 태그 전달)
+                if not self.click_save_button(analysis_month, tags):
+                    print(f"❌ [{i}/{len(unprocessed_zips)}] 발행 실패")
+                    fail_count += 1
+                    # 실패 시 드라이버 종료
+                    try:
+                        self.driver.quit()
+                    except:
+                        pass
+                    continue
+                
+                # 발행 완료 후 작성 페이지로 돌아가기
+                if not self.return_to_write_page():
+                    print("⚠️ 작성 페이지로 돌아가지 못했습니다.")
+                
+                # 처리 완료 표시
+                self.mark_zip_as_processed(zip_filename)
+                
+                print(f"✅ [{i}/{len(unprocessed_zips)}] 블로그 포스트 작성 완료: {blog_post['title']}")
+                if analysis_month:
+                    print(f"✅ 카테고리 자동 선택 완료: {analysis_month}")
+                
+                success_count += 1
+                
+                # 임시 파일 정리
+                self.docs_zip_processor.cleanup_extracted_files()
+                
+                # 현재 세션 완료 후 드라이버 종료
+                try:
+                    self.driver.quit()
+                    print("🔒 브라우저 세션 종료")
+                except:
+                    pass
+                
+                # 다음 파일 처리 전 대기 (봇 탐지 방지)
+                if i < len(unprocessed_zips):
+                    import random
+                    wait_time = random.uniform(5, 10)  # 대기 시간 증가
+                    print(f"⏳ 다음 파일 처리까지 {wait_time:.1f}초 대기...")
+                    time.sleep(wait_time)
+                
+            except Exception as e:
+                print(f"❌ [{i}/{len(unprocessed_zips)}] 처리 중 오류: {e}")
+                fail_count += 1
+                # 오류 발생 시 드라이버 종료
+                try:
+                    if hasattr(self, 'driver') and self.driver:
+                        self.driver.quit()
+                except:
+                    pass
+                continue
+        
+        print(f"\n🎉 다중 처리 완료!")
+        print(f"성공: {success_count}개, 실패: {fail_count}개")
+        
+        # 모든 처리가 완료되면 processed_zips.json 파일 삭제
+        if success_count > 0:
+            try:
+                if os.path.exists("processed_zips.json"):
+                    os.remove("processed_zips.json")
+                    print("🗑️ processed_zips.json 파일이 삭제되었습니다. (다음 실행 시 모든 파일을 다시 처리합니다)")
+            except Exception as e:
+                print(f"⚠️ processed_zips.json 파일 삭제 중 오류: {e}")
+        
+        return success_count > 0
+    
+    def reset_processed_status(self):
+        """처리 상태를 초기화합니다."""
+        try:
+            # processed_zips.json 파일이 존재하면 삭제
+            if os.path.exists("processed_zips.json"):
+                os.remove("processed_zips.json")
+                print("🗑️ processed_zips.json 파일이 삭제되었습니다.")
+            
+            # 새로운 상태로 초기화
+            status = {"processed_files": [], "last_processed": None, "total_processed": 0}
+            self.save_processed_status(status)
+            print("✅ 처리 상태가 완전히 초기화되었습니다.")
+        except Exception as e:
+            print(f"❌ 처리 상태 초기화 실패: {e}")
     
     def load_and_write_from_json(self, json_file="analysis_result.json"):
         """JSON 파일에서 포스트를 로드하고 블로그에 작성"""
@@ -2711,29 +3308,31 @@ class NaverBlogBot:
             return False
 
     def open_devtools(self):
-        """개발자도구를 엽니다."""
+        """개발자도구를 엽니다. (주석 처리됨)"""
         try:
             if not self.debug_mode:
                 return
             
-            print("🔧 개발자도구 열기 중...")
+            # print("🔧 개발자도구 열기 중...")
             
-            # 방법 1: F12 키로 개발자도구 열기 (지연 실행)
-            try:
-                time.sleep(2)  # 페이지 로딩 대기
-                ActionChains(self.driver).key_down(Keys.F12).key_up(Keys.F12).perform()
-                time.sleep(1)
-                print("✅ F12 키로 개발자도구 열기 성공")
-            except Exception as e:
-                print(f"⚠️ F12 키로 개발자도구 열기 실패: {e}")
+            # 방법 1: F12 키로 개발자도구 열기 (지연 실행) - 주석 처리
+            # try:
+            #     time.sleep(2)  # 페이지 로딩 대기
+            #     ActionChains(self.driver).key_down(Keys.F12).key_up(Keys.F12).perform()
+            #     time.sleep(1)
+            #     print("✅ F12 키로 개발자도구 열기 성공")
+            # except Exception as e:
+            #     print(f"⚠️ F12 키로 개발자도구 열기 실패: {e}")
             
-            # 방법 2: 원격 디버깅 정보 출력
-            print("🌐 원격 디버깅 정보:")
-            print("   - 포트: 9222")
-            print("   - URL: http://localhost:9222")
-            print("   - Chrome Inspect: chrome://inspect")
-            print("   - 현재 탭: http://localhost:9222/json")
-            print("   - 수동으로 F12 키를 눌러 개발자도구를 열 수 있습니다.")
+            # 방법 2: 원격 디버깅 정보 출력 - 주석 처리
+            # print("🌐 원격 디버깅 정보:")
+            # print("   - 포트: 9222")
+            # print("   - URL: http://localhost:9222")
+            # print("   - Chrome Inspect: chrome://inspect")
+            # print("   - 현재 탭: http://localhost:9222/json")
+            # print("   - 수동으로 F12 키를 눌러 개발자도구를 열 수 있습니다.")
+            
+            print("🔧 개발자도구 열기 기능이 비활성화되었습니다.")
             
         except Exception as e:
             print(f"❌ 개발자도구 열기 중 오류: {e}")
@@ -3025,16 +3624,8 @@ def main():
         print("위의 설치 명령어를 실행한 후 다시 시도해주세요.")
         return
     
-    # 실행 모드 선택 (자동으로 4번 실행)
-    print("실행 모드를 선택하세요:")
-    print("1. 샘플 포스트 작성")
-    print("2. Docs 문서 분석 및 작성")
-    print("3. JSON 파일에서 포스트 작성")
-    print("4. Docs zip 파일 처리 및 작성 (summary + total 첨부)")
-    
-    # 자동으로 4번(Docs zip 파일 처리) 선택
-    choice = "4"
-    print(f"\n자동 선택: {choice} - Docs zip 파일 처리 및 작성")
+    # Docs zip 파일 다중 처리 모드로 실행
+    print("🚀 Docs zip 파일 다중 처리 모드로 실행합니다...")
     
     # 봇 인스턴스 생성 (디버그 모드 활성화)
     bot = NaverBlogBot(headless=False, debug_mode=True)
@@ -3046,36 +3637,11 @@ def main():
         if success:
             print("✅ 로그인 성공!")
             
-            if choice == "1":
-                # 샘플 포스트 데이터 생성
-                sample_posts = bot.generate_sample_posts(3)  # 3개의 샘플 포스트
-                
-                # 대량 포스트 작성
-                success_count, fail_count = bot.write_multiple_posts(sample_posts)
-                
-                print(f"\n🎉 샘플 포스트 작성 완료!")
-                print(f"성공: {success_count}개, 실패: {fail_count}개")
-                
-            elif choice == "2":
-                # Docs 문서 분석 및 작성
-                if DOCS_ANALYZER_AVAILABLE:
-                    bot.analyze_and_write_docs()
-                else:
-                    print("❌ Docs 분석기가 사용할 수 없습니다.")
-                
-            elif choice == "3":
-                # JSON 파일에서 포스트 작성
-                bot.load_and_write_from_json()
-                
-            elif choice == "4":
-                # Docs zip 파일 처리 및 작성
-                if DOCS_ZIP_PROCESSOR_AVAILABLE:
-                    bot.process_docs_zip_and_write()
-                else:
-                    print("❌ Docs zip 처리기가 사용할 수 없습니다.")
-                
+            # Docs zip 파일 다중 처리 (모든 미처리 파일)
+            if DOCS_ZIP_PROCESSOR_AVAILABLE:
+                bot.process_multiple_zips()
             else:
-                print("❌ 잘못된 선택입니다.")
+                print("❌ Docs zip 처리기가 사용할 수 없습니다.")
             
         else:
             print("❌ 로그인 실패!")

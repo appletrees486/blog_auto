@@ -12,12 +12,12 @@ class DocsZipProcessor:
         self.docs_folder = docs_folder
         self.extracted_folder = os.path.join(docs_folder, "extracted")
         
-    def find_latest_zip_file(self):
-        """docs 폴더에서 가장 최근의 zip 파일을 찾습니다."""
+    def find_all_zip_files(self):
+        """docs 폴더에서 모든 zip 파일을 찾습니다."""
         try:
             if not os.path.exists(self.docs_folder):
                 print(f"❌ docs 폴더가 존재하지 않습니다: {self.docs_folder}")
-                return None
+                return []
             
             zip_files = []
             for file in os.listdir(self.docs_folder):
@@ -28,18 +28,29 @@ class DocsZipProcessor:
             
             if not zip_files:
                 print("❌ docs 폴더에 zip 파일이 없습니다.")
-                return None
+                return []
             
             # 최신 파일 순으로 정렬
             zip_files.sort(key=lambda x: x[1], reverse=True)
-            latest_zip = zip_files[0][0]
             
-            print(f"✅ 최신 zip 파일 발견: {os.path.basename(latest_zip)}")
-            return latest_zip
+            print(f"✅ 총 {len(zip_files)}개의 zip 파일 발견:")
+            for i, (file_path, file_time, file) in enumerate(zip_files, 1):
+                print(f"   {i}. {file}")
+            
+            return [file_path for file_path, _, _ in zip_files]
             
         except Exception as e:
             print(f"❌ zip 파일 검색 중 오류: {e}")
-            return None
+            return []
+    
+    def find_latest_zip_file(self):
+        """docs 폴더에서 가장 최근의 zip 파일을 찾습니다."""
+        zip_files = self.find_all_zip_files()
+        if zip_files:
+            latest_zip = zip_files[0]
+            print(f"✅ 최신 zip 파일 선택: {os.path.basename(latest_zip)}")
+            return latest_zip
+        return None
     
     def extract_zip_file(self, zip_path):
         """zip 파일을 압축 해제합니다."""
@@ -73,6 +84,7 @@ class DocsZipProcessor:
             
             summary_file = None
             total_file = None
+            tag_file = None
             
             # summary_analysis 폴더에서 파일 찾기
             summary_folder = os.path.join(self.extracted_folder, "summary_analysis")
@@ -92,17 +104,27 @@ class DocsZipProcessor:
                         print(f"✅ total 파일 발견: {file}")
                         break
             
+            # tag.docx 파일 찾기 (루트 폴더에서)
+            for file in os.listdir(self.extracted_folder):
+                if file.lower() == 'tag.docx':
+                    tag_file = os.path.join(self.extracted_folder, file)
+                    print(f"✅ tag 파일 발견: {file}")
+                    break
+            
             if not summary_file:
                 print("❌ summary_analysis 폴더에 docx 파일이 없습니다.")
             
             if not total_file:
                 print("❌ total_analysis 폴더에 docx 파일이 없습니다.")
             
-            return summary_file, total_file
+            if not tag_file:
+                print("⚠️ tag.docx 파일이 없습니다. 태그 기능을 사용할 수 없습니다.")
+            
+            return summary_file, total_file, tag_file
             
         except Exception as e:
             print(f"❌ docx 파일 검색 중 오류: {e}")
-            return None, None
+            return None, None, None
     
     def read_docx_content(self, docx_path):
         """docx 파일의 내용을 읽어서 반환합니다."""
@@ -151,30 +173,63 @@ class DocsZipProcessor:
             print(f"❌ docx 파일 읽기 실패: {e}")
             return None
     
-    def process_zip_file(self):
-        """zip 파일을 처리하여 블로그 포스트 데이터를 생성합니다."""
+    def read_tag_file(self, tag_path):
+        """tag.docx 파일에서 태그를 읽어서 쉼표로 구분된 문자열로 반환합니다."""
         try:
-            print("🚀 docs zip 파일 처리 시작...")
+            print(f"🏷️ tag 파일 읽기 중: {os.path.basename(tag_path)}")
             
-            # 1. 최신 zip 파일 찾기
-            zip_path = self.find_latest_zip_file()
-            if not zip_path:
-                return None
+            doc = Document(tag_path)
             
-            # 2. zip 파일 압축 해제
+            # 전체 텍스트 내용 추출
+            content = ""
+            for para in doc.paragraphs:
+                text = para.text.strip()
+                if text:
+                    content += text + " "
+            
+            # 공백 제거 및 정리
+            content = content.strip()
+            
+            # 쉼표로 구분된 태그들을 정리
+            if content:
+                # 쉼표로 분리하고 각 태그의 앞뒤 공백 제거
+                tags = [tag.strip() for tag in content.split(',') if tag.strip()]
+                tags_text = ', '.join(tags)
+                print(f"✅ 태그 추출 완료: {len(tags)}개 태그")
+                print(f"   - 태그: {tags_text}")
+                return tags_text
+            else:
+                print("⚠️ tag 파일에 내용이 없습니다.")
+                return ""
+            
+        except Exception as e:
+            print(f"❌ tag 파일 읽기 실패: {e}")
+            return ""
+    
+    def process_single_zip_file(self, zip_path):
+        """단일 zip 파일을 처리하여 블로그 포스트 데이터를 생성합니다."""
+        try:
+            print(f"🚀 zip 파일 처리 시작: {os.path.basename(zip_path)}")
+            
+            # 1. zip 파일 압축 해제
             if not self.extract_zip_file(zip_path):
                 return None
             
-            # 3. docx 파일들 찾기
-            summary_file, total_file = self.find_docx_files()
+            # 2. docx 파일들 찾기
+            summary_file, total_file, tag_file = self.find_docx_files()
             if not summary_file:
                 print("❌ summary 파일이 없어서 처리할 수 없습니다.")
                 return None
             
-            # 4. summary 파일 읽기 (블로그 글용)
+            # 3. summary 파일 읽기 (블로그 글용)
             summary_data = self.read_docx_content(summary_file)
             if not summary_data:
                 return None
+            
+            # 4. tag 파일 읽기 (태그용)
+            tags = ""
+            if tag_file:
+                tags = self.read_tag_file(tag_file)
             
             # 5. 블로그 포스트 데이터 생성
             blog_post = {
@@ -182,6 +237,8 @@ class DocsZipProcessor:
                 'content': summary_data['content'],
                 'tables': summary_data['tables'],
                 'attachment_file': total_file,  # 첨부파일 경로
+                'tags': tags,  # 태그 추가
+                'zip_filename': os.path.basename(zip_path),  # ZIP 파일명 추가
                 'created_at': datetime.now().isoformat()
             }
             
@@ -194,6 +251,60 @@ class DocsZipProcessor:
         except Exception as e:
             print(f"❌ zip 파일 처리 중 오류: {e}")
             return None
+    
+    def process_zip_file(self):
+        """zip 파일을 처리하여 블로그 포스트 데이터를 생성합니다. (기존 호환성 유지)"""
+        try:
+            print("🚀 docs zip 파일 처리 시작...")
+            
+            # 1. 최신 zip 파일 찾기
+            zip_path = self.find_latest_zip_file()
+            if not zip_path:
+                return None
+            
+            # 2. 단일 zip 파일 처리
+            return self.process_single_zip_file(zip_path)
+            
+        except Exception as e:
+            print(f"❌ zip 파일 처리 중 오류: {e}")
+            return None
+    
+    def process_all_zip_files(self):
+        """모든 zip 파일을 처리하여 블로그 포스트 데이터 리스트를 생성합니다."""
+        try:
+            print("🚀 docs 폴더의 모든 zip 파일 batch 처리 시작...")
+            
+            # 1. 모든 zip 파일 찾기
+            zip_files = self.find_all_zip_files()
+            if not zip_files:
+                print("❌ 처리할 zip 파일이 없습니다.")
+                return []
+            
+            # 2. 각 zip 파일을 순서대로 처리
+            blog_posts = []
+            for i, zip_path in enumerate(zip_files, 1):
+                print(f"\n📦 [{i}/{len(zip_files)}] 처리 중: {os.path.basename(zip_path)}")
+                
+                try:
+                    # 단일 zip 파일 처리
+                    blog_post = self.process_single_zip_file(zip_path)
+                    if blog_post:
+                        blog_posts.append(blog_post)
+                        print(f"✅ [{i}/{len(zip_files)}] 처리 완료: {blog_post['title']}")
+                    else:
+                        print(f"❌ [{i}/{len(zip_files)}] 처리 실패: {os.path.basename(zip_path)}")
+                except Exception as e:
+                    print(f"❌ [{i}/{len(zip_files)}] 처리 중 오류: {e}")
+                finally:
+                    # 각 파일 처리 후 임시 파일 정리 (성공/실패 관계없이)
+                    self.cleanup_extracted_files()
+            
+            print(f"\n🎉 batch 처리 완료! 총 {len(blog_posts)}개 포스트 생성")
+            return blog_posts
+            
+        except Exception as e:
+            print(f"❌ batch 처리 중 오류: {e}")
+            return []
     
     def cleanup_extracted_files(self):
         """압축 해제된 임시 파일들을 정리합니다."""
