@@ -66,16 +66,43 @@ class DocsZipProcessor:
                 shutil.rmtree(self.extracted_folder)
                 os.makedirs(self.extracted_folder, exist_ok=True)
             
-            # zip 파일 압축 해제
+            # zip 파일 압축 해제 (한글 파일명 인코딩 문제 해결)
             with zipfile.ZipFile(zip_path, 'r') as zip_ref:
-                zip_ref.extractall(self.extracted_folder)
+                # 파일명 인코딩을 위한 정보 리스트 추출
+                for file_info in zip_ref.infolist():
+                    # 파일명 인코딩 처리
+                    try:
+                        # CP949로 인코딩된 파일명을 UTF-8로 디코딩 시도
+                        filename = file_info.filename.encode('cp437').decode('cp949')
+                    except (UnicodeDecodeError, UnicodeEncodeError):
+                        try:
+                            # UTF-8로 디코딩 시도
+                            filename = file_info.filename.encode('cp437').decode('utf-8')
+                        except (UnicodeDecodeError, UnicodeEncodeError):
+                            # 모든 시도 실패 시 원본 파일명 사용
+                            filename = file_info.filename
+                    
+                    # 파일명 업데이트
+                    file_info.filename = filename
+                    
+                    # 파일 추출
+                    zip_ref.extract(file_info, self.extracted_folder)
             
             print(f"✅ 압축 해제 완료: {self.extracted_folder}")
             return True
             
         except Exception as e:
             print(f"❌ zip 파일 압축 해제 실패: {e}")
-            return False
+            # 인코딩 문제로 실패한 경우, 기본 방법으로 재시도
+            try:
+                print("🔄 기본 방법으로 재시도 중...")
+                with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+                    zip_ref.extractall(self.extracted_folder)
+                print(f"✅ 기본 방법으로 압축 해제 완료: {self.extracted_folder}")
+                return True
+            except Exception as e2:
+                print(f"❌ 기본 방법으로도 압축 해제 실패: {e2}")
+                return False
     
     def find_docx_files(self):
         """압축 해제된 폴더에서 docx 파일들을 찾습니다."""
@@ -86,10 +113,20 @@ class DocsZipProcessor:
             total_file = None
             tag_file = None
             
+            def safe_listdir(folder_path):
+                """폴더 내 파일 목록을 안전하게 가져오는 함수"""
+                try:
+                    return os.listdir(folder_path)
+                except UnicodeDecodeError:
+                    # 인코딩 문제가 있는 경우 다른 방법으로 시도
+                    import glob
+                    return [os.path.basename(f) for f in glob.glob(os.path.join(folder_path, "*"))]
+            
             # summary_analysis 폴더에서 파일 찾기
             summary_folder = os.path.join(self.extracted_folder, "summary_analysis")
             if os.path.exists(summary_folder):
-                for file in os.listdir(summary_folder):
+                files = safe_listdir(summary_folder)
+                for file in files:
                     if file.endswith('.docx'):
                         summary_file = os.path.join(summary_folder, file)
                         print(f"✅ summary 파일 발견: {file}")
@@ -98,14 +135,16 @@ class DocsZipProcessor:
             # total_analysis 폴더에서 파일 찾기
             total_folder = os.path.join(self.extracted_folder, "total_analysis")
             if os.path.exists(total_folder):
-                for file in os.listdir(total_folder):
+                files = safe_listdir(total_folder)
+                for file in files:
                     if file.endswith('.docx'):
                         total_file = os.path.join(total_folder, file)
                         print(f"✅ total 파일 발견: {file}")
                         break
             
             # tag.docx 파일 찾기 (루트 폴더에서)
-            for file in os.listdir(self.extracted_folder):
+            files = safe_listdir(self.extracted_folder)
+            for file in files:
                 if file.lower() == 'tag.docx':
                     tag_file = os.path.join(self.extracted_folder, file)
                     print(f"✅ tag 파일 발견: {file}")

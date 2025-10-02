@@ -60,6 +60,18 @@ class SeleniumDebugger:
         filename = f"{self.screenshot_dir}/{self.step_count:03d}_{timestamp}_{step_name}.png"
         
         try:
+            # iframe 내부 내용 캡처를 위해 iframe으로 전환
+            try:
+                # 현재 iframe 상태 확인
+                current_frame = self.driver.execute_script("return window.frameElement;")
+                if not current_frame:
+                    # iframe이 아닌 경우 iframe으로 전환 시도
+                    iframe = self.driver.find_element(By.CSS_SELECTOR, "#mainFrame")
+                    self.driver.switch_to.frame(iframe)
+            except:
+                # iframe 전환 실패 시 메인 프레임에서 스크린샷
+                pass
+            
             self.driver.save_screenshot(filename)
             print(f"🐛 [{self.step_count:03d}] {step_name}: {description}")
             print(f"   📸 스크린샷: {filename}")
@@ -190,6 +202,27 @@ class NaverBlogBot:
         self.options.add_argument('--disable-dev-shm-usage')
         self.options.add_argument('--no-sandbox')
     
+    def initialize_driver_attributes(self, driver):
+        """드라이버 관련 모든 속성을 한 곳에서 초기화"""
+        self.driver = driver
+        self.wait = WebDriverWait(driver, 10)
+        
+        # 디버그 모드 설정
+        if self.debug_mode:
+            self.debugger = SeleniumDebugger(driver, debug_mode=True)
+    
+    def reset_bot_state(self):
+        """봇 상태를 초기화"""
+        self.is_logged_in = False
+        if hasattr(self, 'driver') and self.driver:
+            try:
+                self.driver.quit()
+            except:
+                pass
+        self.driver = None
+        self.wait = None
+        self.debugger = None
+    
     def create_driver(self):
         """새로운 드라이버 인스턴스를 생성합니다."""
         try:
@@ -199,12 +232,8 @@ class NaverBlogBot:
             # Chrome 드라이버 생성
             driver = webdriver.Chrome(options=self.options)
             
-            # wait 속성 초기화
-            self.wait = WebDriverWait(driver, 10)
-            
-            # 디버그 모드 설정
-            if self.debug_mode:
-                self.debugger = SeleniumDebugger(driver, debug_mode=True)
+            # 드라이버 관련 속성 초기화
+            self.initialize_driver_attributes(driver)
             
             return driver
         except Exception as e:
@@ -257,7 +286,14 @@ class NaverBlogBot:
     def start_driver(self):
         """드라이버 시작"""
         try:
+            # 드라이버 옵션 설정
+            self.setup_driver_options()
+            
+            # Chrome 드라이버 생성
             self.driver = webdriver.Chrome(options=self.options)
+            
+            # 드라이버 관련 속성 초기화
+            self.initialize_driver_attributes(self.driver)
             
             # 추가적인 봇 탐지 방지 스크립트 실행
             stealth_script = """
@@ -291,11 +327,9 @@ class NaverBlogBot:
             """
             
             self.driver.execute_script(stealth_script)
-            self.wait = WebDriverWait(self.driver, 10)
             
-            # 디버거 초기화
+            # 디버거 초기화 (이미 initialize_driver_attributes에서 처리됨)
             if self.debug_mode:
-                self.debugger = SeleniumDebugger(self.driver, debug_mode=True)
                 self.debugger.debug_step("driver_start", "드라이버 시작 완료")
                 
                 # 개발자도구 열기
@@ -1863,7 +1897,16 @@ class NaverBlogBot:
             
             # 첨부파일 추가 (total_analysis docx 파일)
             if blog_post.get('attachment_file'):
-                print(f"\n📎 첨부파일 추가 중: {os.path.basename(blog_post['attachment_file'])}")
+                # 파일명 인코딩 문제 해결
+                try:
+                    # UTF-8로 디코딩 시도
+                    filename = os.path.basename(blog_post['attachment_file'])
+                    decoded_filename = filename.encode('cp949').decode('utf-8')
+                    print(f"\n📎 첨부파일 추가 중: {decoded_filename}")
+                except (UnicodeDecodeError, UnicodeEncodeError):
+                    # 인코딩 실패 시 원본 파일명 사용
+                    print(f"\n📎 첨부파일 추가 중: {os.path.basename(blog_post['attachment_file'])}")
+                
                 if not self.add_file_to_blog(blog_post['attachment_file']):
                     print("⚠️ 첨부파일 추가 실패")
                 else:
@@ -1923,13 +1966,9 @@ class NaverBlogBot:
                 # 새로운 브라우저 세션 시작
                 print("🌐 새로운 브라우저 세션 시작...")
                 
-                # 기존 드라이버가 있으면 완전히 종료
-                if hasattr(self, 'driver') and self.driver:
-                    try:
-                        self.driver.quit()
-                        time.sleep(3)  # 완전 종료 대기
-                    except:
-                        pass
+                # 봇 상태 초기화
+                self.reset_bot_state()
+                time.sleep(3)  # 완전 종료 대기
                 
                 # 새로운 드라이버 시작
                 self.driver = self.create_driver()
@@ -2028,7 +2067,16 @@ class NaverBlogBot:
                 
                 # 첨부파일 추가 (total_analysis docx 파일)
                 if blog_post.get('attachment_file'):
-                    print(f"\n📎 첨부파일 추가 중: {os.path.basename(blog_post['attachment_file'])}")
+                    # 파일명 인코딩 문제 해결
+                    try:
+                        # UTF-8로 디코딩 시도
+                        filename = os.path.basename(blog_post['attachment_file'])
+                        decoded_filename = filename.encode('cp949').decode('utf-8')
+                        print(f"\n📎 첨부파일 추가 중: {decoded_filename}")
+                    except (UnicodeDecodeError, UnicodeEncodeError):
+                        # 인코딩 실패 시 원본 파일명 사용
+                        print(f"\n📎 첨부파일 추가 중: {os.path.basename(blog_post['attachment_file'])}")
+                    
                     if not self.add_file_to_blog(blog_post['attachment_file']):
                         print("⚠️ 첨부파일 추가 실패")
                     else:
@@ -2210,11 +2258,19 @@ class NaverBlogBot:
     def add_file_to_blog(self, file_path):
         """블로그에 파일을 첨부합니다."""
         try:
-            print(f"파일 첨부 중: {file_path}")
+            # 파일명 인코딩 문제 해결
+            try:
+                # UTF-8로 디코딩 시도
+                filename = os.path.basename(file_path)
+                decoded_filename = filename.encode('cp949').decode('utf-8')
+                print(f"파일 첨부 중: {os.path.dirname(file_path)}\\{decoded_filename}")
+            except (UnicodeDecodeError, UnicodeEncodeError):
+                # 인코딩 실패 시 원본 파일명 사용
+                print(f"파일 첨부 중: {file_path}")
             
-            # 마지막 빈 줄의 P태그 선택
-            if not self.select_last_empty_paragraph():
-                print("⚠️ 마지막 빈 줄 선택 실패, 기본 위치에서 파일 첨부")
+            # 본문의 가장 마지막 위치 선택
+            if not self.select_last_paragraph():
+                print("⚠️ 마지막 위치 선택 실패, 기본 위치에서 파일 첨부")
             
             # 파일 버튼 찾기
             file_button = self.driver.find_element(By.CSS_SELECTOR, "button[data-name='file']")
@@ -2295,7 +2351,6 @@ class NaverBlogBot:
                 return False
             
             # 파일 경로를 절대 경로로 변환
-            import os
             abs_file_path = os.path.abspath(file_path)
             
             if not os.path.exists(abs_file_path):
@@ -2357,6 +2412,84 @@ class NaverBlogBot:
             
         except Exception as e:
             print(f"마지막 빈 줄 P태그 선택 중 오류: {e}")
+            return False
+    
+    def select_last_paragraph(self):
+        """본문의 가장 마지막 P태그를 선택합니다. (빈 P태그가 아닌 실제 마지막 P태그)"""
+        try:
+            print("본문의 가장 마지막 위치 선택 중...")
+            
+            # 모든 P태그 찾기
+            paragraphs = self.driver.find_elements(By.CSS_SELECTOR, "p.se-text-paragraph")
+            
+            if not paragraphs:
+                print("❌ P태그를 찾을 수 없습니다.")
+                return False
+            
+            # 가장 마지막 P태그 선택 (빈 P태그가 아닌 실제 마지막 P태그)
+            last_paragraph = paragraphs[-1]  # 가장 마지막 P태그
+            
+            try:
+                # 마지막 P태그의 텍스트 확인
+                spans = last_paragraph.find_elements(By.CSS_SELECTOR, "span.__se-node")
+                if spans:
+                    span_text = spans[0].text.strip()
+                    print(f"마지막 P태그 텍스트: '{span_text}'")
+                
+                print(f"마지막 P태그 발견: {last_paragraph.get_attribute('id')}")
+            except:
+                print("마지막 P태그 정보 확인 실패, 계속 진행")
+            
+            # P태그 클릭하여 선택 (클릭 가로채기 방지)
+            try:
+                # JavaScript를 사용하여 클릭 가로채기 방지
+                self.driver.execute_script("arguments[0].scrollIntoView(true);", last_paragraph)
+                time.sleep(0.5)
+                
+                # ActionChains를 사용하여 더 안전한 클릭
+                ActionChains(self.driver).move_to_element(last_paragraph).click().perform()
+                time.sleep(0.5)
+                print("마지막 P태그 클릭 성공")
+            except Exception as e:
+                print(f"P태그 클릭 실패: {e}, JavaScript 클릭 시도")
+                try:
+                    # JavaScript로 클릭 시도
+                    self.driver.execute_script("arguments[0].click();", last_paragraph)
+                    time.sleep(0.5)
+                    print("JavaScript 클릭 성공")
+                except Exception as e2:
+                    print(f"JavaScript 클릭도 실패: {e2}")
+                    return False
+            
+            # 마지막 P태그의 끝으로 커서 이동
+            try:
+                # 마지막 P태그 내부의 텍스트 끝으로 커서 이동
+                spans = last_paragraph.find_elements(By.CSS_SELECTOR, "span.__se-node")
+                if spans:
+                    # 마지막 span의 끝으로 커서 이동
+                    last_span = spans[-1]
+                    ActionChains(self.driver).move_to_element(last_span).click().perform()
+                    time.sleep(0.3)
+                    
+                    # 텍스트 끝으로 커서 이동
+                    ActionChains(self.driver).key_down(Keys.END).perform()
+                    time.sleep(0.3)
+                    
+                    # 새로운 줄 추가 (첨부파일을 위한 공간 확보)
+                    ActionChains(self.driver).key_down(Keys.ENTER).perform()
+                    time.sleep(0.3)
+                    
+                    print("마지막 P태그 끝에 커서 위치 설정 완료")
+                else:
+                    print("span을 찾을 수 없어 기본 위치 사용")
+            except Exception as e:
+                print(f"커서 위치 설정 실패: {e}, 기본 위치 사용")
+            
+            print("본문의 가장 마지막 위치 선택 완료")
+            return True
+            
+        except Exception as e:
+            print(f"마지막 위치 선택 중 오류: {e}")
             return False
     
     def add_images_to_blog(self, images):
@@ -2595,14 +2728,14 @@ class NaverBlogBot:
             print("기본 방법으로 이미지 추가")
             return self.add_images_to_blog(images)
     
-    def create_table(self, rows, cols):
+    def create_table(self, rows, cols, table_index=0):
         """네이버 블로그 에디터에서 표를 생성합니다."""
         try:
             print(f"표 생성 중: {rows}행 x {cols}열")
             
             # 디버깅: 표 생성 시작
             if self.debugger:
-                self.debugger.debug_table_operation("create_start", 0, f"{rows}행 x {cols}열 생성 시작")
+                self.debugger.debug_table_operation("create_start", table_index, f"{rows}행 x {cols}열 생성 시작")
             
             # 표 버튼 찾기 (실제 테스트에서 확인된 선택자 사용)
             table_button = None
@@ -2633,26 +2766,27 @@ class NaverBlogBot:
                     self.debugger.debug_step("table_button_not_found", "표 버튼을 찾을 수 없음")
                 return False
             
-            # 표 버튼 클릭
+            # 표 버튼 클릭 (JavaScript로 클릭하여 가로채기 방지)
             if self.debugger:
                 self.debugger.debug_action("table_button_click", table_button)
             
-            table_button.click()
+            # JavaScript로 클릭하여 가로채기 방지
+            self.driver.execute_script("arguments[0].click();", table_button)
             time.sleep(2)  # 표 생성 대기 시간 증가
             
             # 디버깅: 표 생성 후
             if self.debugger:
-                self.debugger.debug_table_operation("create_after_click", 0, "3x3 기본 표 생성됨")
+                self.debugger.debug_table_operation("create_after_click", table_index, "3x3 기본 표 생성됨")
             
             # 네이버 블로그는 표 버튼 클릭 시 자동으로 3x3 표가 생성됨
             # 항상 목표 크기로 조정 (확장 또는 축소)
             if rows != 3 or cols != 3:
                 print(f"표 크기 조정 필요: {rows}행 x {cols}열 (기본 3x3에서 조정)")
-                self.adjust_table_size(rows, cols)
+                self.adjust_table_size(rows, cols, table_index)
             
             # 디버깅: 표 생성 완료
             if self.debugger:
-                self.debugger.debug_table_operation("create_complete", 0, f"{rows}행 x {cols}열 생성 완료")
+                self.debugger.debug_table_operation("create_complete", table_index, f"{rows}행 x {cols}열 생성 완료")
             
             print("표 생성 완료")
             return True
@@ -2663,10 +2797,10 @@ class NaverBlogBot:
                 self.debugger.debug_step("create_table_error", f"오류: {e}")
             return False
     
-    def adjust_table_size(self, rows, cols):
+    def adjust_table_size(self, rows, cols, table_index=0):
         """표 크기를 조정합니다 (3x3 기본 표에서 확장/축소)."""
         try:
-            print(f"표 크기 조정: {rows}행 x {cols}열")
+            print(f"표 {table_index + 1} 크기 조정: {rows}행 x {cols}열")
             
             # 표가 생성된 후 표 편집 툴바가 나타남
             time.sleep(1)  # 표 편집 툴바 로딩 대기
@@ -2685,7 +2819,7 @@ class NaverBlogBot:
                 # 행 삭제 (뒤에서부터)
                 rows_to_delete = list(range(rows, current_rows))
                 print(f"삭제할 행: {[r+1 for r in rows_to_delete]}")
-                self.delete_table_rows(0, rows_to_delete)
+                self.delete_table_rows(table_index, rows_to_delete)
             elif rows > current_rows:
                 # 행 추가
                 for i in range(rows - current_rows):
@@ -2703,11 +2837,11 @@ class NaverBlogBot:
                 for i in range(cols - current_cols):
                     self._add_table_column()
             
-            print("표 크기 조정 완료")
+            print(f"표 {table_index + 1} 크기 조정 완료")
             return True
             
         except Exception as e:
-            print(f"표 크기 조정 중 오류: {e}")
+            print(f"표 {table_index + 1} 크기 조정 중 오류: {e}")
             return False
     
     def _add_table_row(self):
@@ -3287,18 +3421,366 @@ class NaverBlogBot:
             print(f"표 {table_index + 1} 데이터 입력 중 오류: {e}")
             return False
     
+    def apply_table_style(self, style_value="table_layout3", table_index=0):
+        """표에 스타일을 적용합니다."""
+        try:
+            print(f"표 {table_index + 1}에 스타일 적용 중: {style_value}")
+            
+            # 디버깅: 스타일 적용 시작
+            if self.debugger:
+                self.debugger.debug_table_operation("style_start", table_index, f"스타일 {style_value} 적용 시작")
+            
+            # 표 스타일 버튼 찾기
+            style_button = None
+            selectors = [
+                ".se-table-style-toolbar-button",
+                "button[data-name='table-style']",
+                ".se-property-toolbar-drop-down-button[data-name='table-style']"
+            ]
+            
+            for selector in selectors:
+                try:
+                    style_button = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    print(f"표 스타일 버튼을 찾았습니다: {selector}")
+                    break
+                except:
+                    continue
+            
+            if not style_button:
+                print("표 스타일 버튼을 찾을 수 없습니다.")
+                if self.debugger:
+                    self.debugger.debug_step("style_button_not_found", "표 스타일 버튼을 찾을 수 없음")
+                return False
+            
+            # 표 스타일 버튼 클릭 (JavaScript로 클릭하여 가로채기 방지)
+            if self.debugger:
+                self.debugger.debug_action("style_button_click", style_button)
+            
+            # JavaScript로 클릭하여 가로채기 방지
+            self.driver.execute_script("arguments[0].click();", style_button)
+            time.sleep(2)  # 드롭다운 메뉴 로딩 대기
+            
+            # 원하는 스타일 선택
+            style_option = None
+            style_selectors = [
+                f"button[data-value='{style_value}']",
+                f".se-toolbar-option-table-style-{style_value}-button",
+                f"button[data-log='prt.tableskin{style_value.split('_')[-1]}']"
+            ]
+            
+            for selector in style_selectors:
+                try:
+                    style_option = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    print(f"표 스타일 옵션을 찾았습니다: {selector}")
+                    break
+                except:
+                    continue
+            
+            if not style_option:
+                print(f"표 스타일 옵션을 찾을 수 없습니다: {style_value}")
+                if self.debugger:
+                    self.debugger.debug_step("style_option_not_found", f"스타일 옵션 {style_value}를 찾을 수 없음")
+                return False
+            
+            # 스타일 옵션 클릭 (JavaScript로 클릭하여 가로채기 방지)
+            if self.debugger:
+                self.debugger.debug_action("style_option_click", style_option)
+            
+            # JavaScript로 클릭하여 가로채기 방지
+            self.driver.execute_script("arguments[0].click();", style_option)
+            time.sleep(1)  # 스타일 적용 대기
+            
+            # 디버깅: 스타일 적용 완료
+            if self.debugger:
+                self.debugger.debug_table_operation("style_complete", table_index, f"스타일 {style_value} 적용 완료")
+            
+            print(f"표 {table_index + 1} 스타일 적용 완료")
+            return True
+            
+        except Exception as e:
+            print(f"표 {table_index + 1} 스타일 적용 중 오류: {e}")
+            if self.debugger:
+                self.debugger.debug_step("apply_style_error", f"오류: {e}")
+            return False
+
+    def apply_table_header_style(self, table_index=0):
+        """표의 첫 번째 행에 굵기와 가운데 정렬을 적용합니다."""
+        try:
+            print(f"표 {table_index + 1} 첫 번째 행 스타일 적용 중...")
+            
+            # 디버깅: 헤더 스타일 적용 시작
+            if self.debugger:
+                self.debugger.debug_table_operation("header_style_start", table_index, "첫 번째 행 스타일 적용 시작")
+            
+            # 현재 표들 찾기
+            tables = self.driver.find_elements(By.CSS_SELECTOR, "table.se-table-content")
+            if not tables:
+                print(f"표를 찾을 수 없습니다.")
+                return False
+            
+            # 방금 생성된 표를 직접 찾기 (마지막 표 사용)
+            target_table = tables[-1]
+            print(f"방금 생성된 표를 사용합니다 (총 {len(tables)}개 표 중 마지막)")
+            
+            # 표를 클릭해서 컨트롤바 활성화
+            print("표를 클릭해서 컨트롤바 활성화 중...")
+            self.driver.execute_script("arguments[0].click();", target_table)
+            time.sleep(1)  # 클릭 후 대기
+            
+            # 표 컨트롤바가 나타날 때까지 대기
+            print("표 컨트롤바 로딩 대기 중...")
+            time.sleep(3)  # 표 컨트롤바 로딩 대기 (시간 증가)
+            
+            # 첫 번째 행 선택 버튼 찾기
+            first_row_button = None
+            
+            # 표 컨테이너 찾기 - 여러 방법으로 시도
+            table_container = None
+            
+            # 방법 1: 직접 표에서 상위 컨테이너 찾기
+            try:
+                table_container = target_table.find_element(By.XPATH, "./ancestor::div[contains(@class, 'se-table-container')]")
+                print("방법 1: 표에서 직접 컨테이너 찾기 성공")
+            except:
+                print("방법 1: 표에서 직접 컨테이너 찾기 실패")
+            
+            # 방법 2: 전체 페이지에서 모든 컨테이너 찾아서 해당 표와 연결된 것 찾기
+            if not table_container:
+                try:
+                    table_containers = self.driver.find_elements(By.CSS_SELECTOR, ".se-table-container")
+                    print(f"전체 페이지에서 {len(table_containers)}개 컨테이너 발견")
+                    
+                    # 각 컨테이너가 해당 표를 포함하는지 확인
+                    for i, container in enumerate(table_containers):
+                        try:
+                            # 컨테이너 내부에 target_table이 있는지 확인
+                            if container.find_element(By.CSS_SELECTOR, "table.se-table-content") == target_table:
+                                table_container = container
+                                print(f"방법 2: 컨테이너 {i+1}번에서 해당 표 발견")
+                                break
+                        except:
+                            continue
+                except Exception as e:
+                    print(f"방법 2: 컨테이너 찾기 실패: {e}")
+            
+            # 방법 3: 마지막 컨테이너 사용 (최신 표일 가능성 높음)
+            if not table_container:
+                try:
+                    table_containers = self.driver.find_elements(By.CSS_SELECTOR, ".se-table-container")
+                    if table_containers:
+                        table_container = table_containers[-1]
+                        print(f"방법 3: 마지막 컨테이너 사용 (총 {len(table_containers)}개 중)")
+                except Exception as e:
+                    print(f"방법 3: 마지막 컨테이너 찾기 실패: {e}")
+            
+            # 컨테이너를 찾았는지 확인
+            if table_container:
+                print("표 컨테이너를 찾았습니다. 행 선택 버튼을 찾는 중...")
+                # 행 선택 버튼들 찾기
+                row_buttons = table_container.find_elements(By.CSS_SELECTOR, ".se-cell-controlbar-row .se-cell-select-button")
+                
+                if row_buttons:
+                    print(f"행 선택 버튼 {len(row_buttons)}개 발견")
+                    
+                    # 버튼 텍스트가 비어있을 경우 추가 대기
+                    empty_text_count = 0
+                    for button in row_buttons:
+                        try:
+                            span = button.find_element(By.CSS_SELECTOR, "span.se-blind")
+                            if not span.text.strip():
+                                empty_text_count += 1
+                        except:
+                            pass
+                    
+                    # 모든 버튼 텍스트가 비어있으면 추가 대기
+                    if empty_text_count == len(row_buttons):
+                        print("모든 버튼 텍스트가 비어있습니다. 추가 대기 중...")
+                        time.sleep(2)
+                        print("추가 대기 완료. 버튼 텍스트 재확인 중...")
+                    
+                    # 모든 버튼의 텍스트를 확인하고 첫 번째 행 찾기
+                    for i, button in enumerate(row_buttons):
+                        try:
+                            span = button.find_element(By.CSS_SELECTOR, "span.se-blind")
+                            span_text = span.text
+                            print(f"버튼 {i+1}번 텍스트: '{span_text}'")
+                            
+                            # 첫 번째 행 선택 버튼 찾기 (0행 선택 또는 1행 선택)
+                            if "0행 선택" in span_text or "1행 선택" in span_text:
+                                # 더 정확한 매칭: 0행 선택이 우선, 없으면 1행 선택
+                                if "0행 선택" in span_text:
+                                    first_row_button = button
+                                    print(f"첫 번째 행 선택 버튼을 찾았습니다 (버튼 {i+1}번): '{span_text}'")
+                                    break
+                                elif not first_row_button and "1행 선택" in span_text:
+                                    first_row_button = button
+                                    print(f"첫 번째 행 선택 버튼을 찾았습니다 (버튼 {i+1}번): '{span_text}'")
+                        except Exception as e:
+                            print(f"버튼 {i+1}번 텍스트 확인 실패: {e}")
+                            continue
+                else:
+                    print("컨테이너에서 행 선택 버튼을 찾을 수 없습니다.")
+            else:
+                print("표 컨테이너를 찾을 수 없습니다. 대안 방법을 시도합니다.")
+                
+                # 대안: 전체 페이지에서 첫 번째 행 선택 버튼 찾기
+                try:
+                    all_row_buttons = self.driver.find_elements(By.CSS_SELECTOR, ".se-cell-controlbar-row .se-cell-select-button")
+                    print(f"전체 페이지에서 행 선택 버튼 {len(all_row_buttons)}개 발견")
+                    
+                    for i, button in enumerate(all_row_buttons):
+                        try:
+                            span = button.find_element(By.CSS_SELECTOR, "span.se-blind")
+                            span_text = span.text
+                            print(f"대안 버튼 {i+1}번 텍스트: '{span_text}'")
+                            
+                            # 첫 번째 행 선택 버튼 찾기 (0행 선택 또는 1행 선택)
+                            if "0행 선택" in span_text or "1행 선택" in span_text:
+                                # 더 정확한 매칭: 0행 선택이 우선, 없으면 1행 선택
+                                if "0행 선택" in span_text:
+                                    first_row_button = button
+                                    print(f"대안 방법으로 첫 번째 행 선택 버튼을 찾았습니다 (버튼 {i+1}번): '{span_text}'")
+                                    break
+                                elif not first_row_button and "1행 선택" in span_text:
+                                    first_row_button = button
+                                    print(f"대안 방법으로 첫 번째 행 선택 버튼을 찾았습니다 (버튼 {i+1}번): '{span_text}'")
+                        except Exception as e:
+                            print(f"대안 버튼 {i+1}번 텍스트 확인 실패: {e}")
+                            continue
+                except Exception as e:
+                    print(f"대안 방법으로 버튼 찾기 실패: {e}")
+            
+            if not first_row_button:
+                print("첫 번째 행 선택 버튼을 찾을 수 없습니다.")
+                if self.debugger:
+                    self.debugger.debug_step("first_row_button_not_found", "첫 번째 행 선택 버튼을 찾을 수 없음")
+                return False
+            
+            # 첫 번째 행 선택
+            if self.debugger:
+                self.debugger.debug_action("first_row_select", first_row_button)
+            
+            self.driver.execute_script("arguments[0].click();", first_row_button)
+            time.sleep(1)  # 행 선택 대기
+            
+            # 굵기 버튼 찾기 및 클릭
+            bold_button = None
+            bold_selectors = [
+                ".se-bold-toolbar-button",
+                "button[data-name='bold']",
+                ".se-property-toolbar-toggle-button[data-name='bold']"
+            ]
+            
+            for selector in bold_selectors:
+                try:
+                    bold_button = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    print("굵기 버튼을 찾았습니다.")
+                    break
+                except:
+                    continue
+            
+            if bold_button:
+                if self.debugger:
+                    self.debugger.debug_action("bold_button_click", bold_button)
+                
+                self.driver.execute_script("arguments[0].click();", bold_button)
+                time.sleep(0.5)
+                print("굵기 적용 완료")
+            else:
+                print("굵기 버튼을 찾을 수 없습니다.")
+            
+            # 정렬 버튼 찾기 및 클릭
+            align_button = None
+            align_selectors = [
+                ".se-align-left-toolbar-button",
+                "button[data-name='align-drop-down-with-justify']",
+                ".se-property-toolbar-drop-down-button[data-name='align']"
+            ]
+            
+            for selector in align_selectors:
+                try:
+                    align_button = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    print("정렬 버튼을 찾았습니다.")
+                    break
+                except:
+                    continue
+            
+            if not align_button:
+                print("정렬 버튼을 찾을 수 없습니다.")
+                if self.debugger:
+                    self.debugger.debug_step("align_button_not_found", "정렬 버튼을 찾을 수 없음")
+                return False
+            
+            # 정렬 버튼 클릭
+            if self.debugger:
+                self.debugger.debug_action("align_button_click", align_button)
+            
+            self.driver.execute_script("arguments[0].click();", align_button)
+            time.sleep(1)  # 정렬 드롭다운 메뉴 로딩 대기
+            
+            # 가운데 정렬 옵션 찾기 및 클릭
+            center_align_button = None
+            center_align_selectors = [
+                "button[data-value='center']",
+                ".se-toolbar-option-align-center-button",
+                "button[data-log='prt.center']"
+            ]
+            
+            for selector in center_align_selectors:
+                try:
+                    center_align_button = self.driver.find_element(By.CSS_SELECTOR, selector)
+                    print("가운데 정렬 옵션을 찾았습니다.")
+                    break
+                except:
+                    continue
+            
+            if not center_align_button:
+                print("가운데 정렬 옵션을 찾을 수 없습니다.")
+                if self.debugger:
+                    self.debugger.debug_step("center_align_not_found", "가운데 정렬 옵션을 찾을 수 없음")
+                return False
+            
+            # 가운데 정렬 옵션 클릭
+            if self.debugger:
+                self.debugger.debug_action("center_align_click", center_align_button)
+            
+            self.driver.execute_script("arguments[0].click();", center_align_button)
+            time.sleep(1)  # 정렬 적용 대기
+            
+            # 디버깅: 헤더 스타일 적용 완료
+            if self.debugger:
+                self.debugger.debug_table_operation("header_style_complete", table_index, "첫 번째 행 스타일 적용 완료")
+            
+            print(f"표 {table_index + 1} 첫 번째 행 스타일 적용 완료")
+            return True
+            
+        except Exception as e:
+            print(f"표 {table_index + 1} 첫 번째 행 스타일 적용 중 오류: {e}")
+            if self.debugger:
+                self.debugger.debug_step("apply_header_style_error", f"오류: {e}")
+            return False
+
     def add_table_to_blog(self, table_data, rows, cols, table_index=0):
         """블로그에 표를 추가합니다."""
         try:
             print(f"블로그에 표 {table_index + 1} 추가: {rows}행 x {cols}열")
             
-            # 표 생성
-            if not self.create_table(rows, cols):
+            # 표 생성 (크기 조정 포함)
+            if not self.create_table(rows, cols, table_index):
                 return False
             
-            # 표 데이터 입력
+            # 표 스타일 적용
+            if not self.apply_table_style("table_layout3", table_index):
+                print(f"표 {table_index + 1} 스타일 적용 실패, 계속 진행...")
+            
+            # 표 데이터 입력 (스타일 적용 후)
             if not self.fill_table_data(table_data, table_index):
                 return False
+            
+            # 표 첫 번째 행 스타일 적용 (데이터 입력 후 - 컨트롤바가 안정화된 상태)
+            print(f"표 {table_index + 1} 데이터 입력 완료 후 헤더 스타일 적용 시도...")
+            if not self.apply_table_header_style(table_index):
+                print(f"표 {table_index + 1} 헤더 스타일 적용 실패, 계속 진행...")
             
             print(f"표 {table_index + 1} 추가 완료")
             return True
@@ -3526,9 +4008,8 @@ class NaverBlogBot:
     
     def close_driver(self):
         """드라이버 종료"""
-        if self.driver:
-            self.driver.quit()
-            print("드라이버가 종료되었습니다.")
+        self.reset_bot_state()
+        print("드라이버가 종료되었습니다.")
 
 def install_dependencies(deps):
     """누락된 의존성을 자동으로 설치합니다."""
