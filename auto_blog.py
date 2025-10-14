@@ -56,27 +56,27 @@ class SeleniumDebugger:
             return
         
         self.step_count += 1
-        timestamp = datetime.now().strftime("%H%M%S_%f")[:-3]
-        filename = f"{self.screenshot_dir}/{self.step_count:03d}_{timestamp}_{step_name}.png"
+        # timestamp = datetime.now().strftime("%H%M%S_%f")[:-3]
+        # filename = f"{self.screenshot_dir}/{self.step_count:03d}_{timestamp}_{step_name}.png"
         
         try:
             # iframe 내부 내용 캡처를 위해 iframe으로 전환
-            try:
-                # 현재 iframe 상태 확인
-                current_frame = self.driver.execute_script("return window.frameElement;")
-                if not current_frame:
-                    # iframe이 아닌 경우 iframe으로 전환 시도
-                    iframe = self.driver.find_element(By.CSS_SELECTOR, "#mainFrame")
-                    self.driver.switch_to.frame(iframe)
-            except:
-                # iframe 전환 실패 시 메인 프레임에서 스크린샷
-                pass
+            # try:
+            #     # 현재 iframe 상태 확인
+            #     current_frame = self.driver.execute_script("return window.frameElement;")
+            #     if not current_frame:
+            #         # iframe이 아닌 경우 iframe으로 전환 시도
+            #         iframe = self.driver.find_element(By.CSS_SELECTOR, "#mainFrame")
+            #         self.driver.switch_to.frame(iframe)
+            # except:
+            #     # iframe 전환 실패 시 메인 프레임에서 스크린샷
+            #     pass
             
-            self.driver.save_screenshot(filename)
+            # self.driver.save_screenshot(filename)  # 스크린샷 저장 비활성화 (용량 절약)
             print(f"🐛 [{self.step_count:03d}] {step_name}: {description}")
-            print(f"   📸 스크린샷: {filename}")
+            # print(f"   📸 스크린샷: {filename}")
         except Exception as e:
-            print(f"🐛 스크린샷 저장 실패: {e}")
+            print(f"🐛 디버그 스텝 실행 실패: {e}")
     
     def debug_action(self, action_name, element=None):
         """액션 전후 디버그"""
